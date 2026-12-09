@@ -23,8 +23,8 @@ to Julia's package manager.
 [docs-dev-img]: https://img.shields.io/badge/docs-dev-blue.svg
 [docs-dev-url]: http://kyungminlee.org/HartreeFockBogoliubov.jl/dev
 
-[githubaction-img]: https://github.com/kyungminlee/HartreeFockBogoliubov.jl/workflows/Build/badge.svg
-[githubaction-url]: https://github.com/kyungminlee/HartreeFockBogoliubov.jl/actions?query=workflow%3ABuild
+[githubaction-img]: https://github.com/kyungminlee/HartreeFockBogoliubov.jl/actions/workflows/CI.yml/badge.svg?branch=main
+[githubaction-url]: https://github.com/kyungminlee/HartreeFockBogoliubov.jl/actions/workflows/CI.yml
 
-[codecov-img]: https://codecov.io/gh/kyungminlee/HartreeFockBogoliubov.jl/branch/master/graph/badge.svg
+[codecov-img]: https://codecov.io/gh/kyungminlee/HartreeFockBogoliubov.jl/branch/main/graph/badge.svg
 [codecov-url]: https://codecov.io/gh/kyungminlee/HartreeFockBogoliubov.jl

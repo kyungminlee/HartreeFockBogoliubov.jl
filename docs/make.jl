@@ -8,6 +8,7 @@ makedocs(
     checkdocs=:all,
     format=Documenter.HTML(prettyurls=!("local" in ARGS)),
     authors="Kyungmin Lee",
+    warnonly=[:missing_docs],
     sitename="HartreeFockBogoliubov.jl",
     pages=[
         "Home" => "index.md",
@@ -33,8 +34,7 @@ makedocs(
     ]
 )
 
-deploydocs(
+deploydocs(;
     repo="github.com/kyungminlee/HartreeFockBogoliubov.jl.git",
-    devbranch="dev",
-    deps=Deps.pip("pygments", "python-markdown-math"),
+    devbranch="main",
 )

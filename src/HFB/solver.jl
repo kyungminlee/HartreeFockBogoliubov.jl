@@ -170,25 +170,42 @@ end
 =#
 
 """
+    _collect_threaded(solver, ham)
+
+Accumulate the Green's function contributions of all momenta in parallel.
+Work is split into a fixed number of chunks, each with its own task and its own
+accumulator. (Indexing accumulators by `Threads.threadid()` is unsafe: tasks may
+migrate between threads, and `threadid()` can exceed `nthreads()`.)
+Returns the per-chunk accumulators.
+"""
+function _collect_threaded(solver ::HFBSolver, ham)
+    num_momentum = length(solver.momentumgrid)
+    nchunks = max(1, min(Threads.nthreads(), num_momentum))
+    chunks = Iterators.partition(1:num_momentum, cld(max(num_momentum, 1), nchunks))
+    tasks = map(chunks) do chunk
+        Threads.@spawn begin
+            local local_nsf = make_hfbamplitude(solver)
+            for idx_momentum in chunk
+                momentum = solver.momentumgrid[idx_momentum]
+                hk = ham(momentum)
+                (eivals, eivecs) = solver.eigensolver(hk)
+                solver.greencollector(momentum, eivals, eivecs, local_nsf)
+            end
+            local_nsf
+        end
+    end
+    return fetch.(tasks)
+end
+
+
+"""
 """
 function next_hfbamplitude_threaded(solver ::HFBSolver,
                                    hfbfield ::HFBField) ::HFBAmplitude
     nsf = make_hfbamplitude(solver.hfbcomputer)
     ham = make_hamiltonian(solver.hfbcomputer, hfbfield)
 
-    #threadedρ = [zero(nsf.ρ) for tid in 1:Threads.nthreads()]
-    #threadedt = [zero(nsf.t) for tid in 1:Threads.nthreads()]
-    threaded_nsf = [make_hfbamplitude(solver) for tid in 1:Threads.nthreads()]
-
-    num_momentum = length(solver.momentumgrid)
-    Threads.@threads for idx_momentum in 1:num_momentum
-        momentum = solver.momentumgrid[idx_momentum]
-        tid = Threads.threadid()
-        hk = ham(momentum)
-        #(eivals, eivecs) = (LinearAlgebra.eigen(LinearAlgebra.Hermitian(hk))...,)
-        (eivals, eivecs) = solver.eigensolver(hk)
-        solver.greencollector(momentum, eivals, eivecs, threaded_nsf[tid])
-    end
+    threaded_nsf = _collect_threaded(solver, ham)
 
     for tnsf in threaded_nsf
         nsf.ρ += tnsf.ρ
@@ -211,17 +228,7 @@ function next_hfbamplitude_threaded!(next_hfbamplitude ::HFBAmplitude,
     fill!(next_hfbamplitude.t, 0)
     ham = make_hamiltonian(solver.hfbcomputer, hfbfield)
 
-    threaded_nsf = [make_hfbamplitude(solver) for tid in 1:Threads.nthreads()]
-
-    num_momentum = length(solver.momentumgrid)
-    Threads.@threads for idx_momentum in 1:num_momentum
-        momentum = solver.momentumgrid[idx_momentum]
-        tid = Threads.threadid()
-        hk = ham(momentum)
-        #(eivals, eivecs) = (LinearAlgebra.eigen(LinearAlgebra.Hermitian(hk))...,)
-        (eivals, eivecs) = solver.eigensolver(hk)
-        solver.greencollector(momentum, eivals, eivecs, threaded_nsf[tid])
-    end
+    threaded_nsf = _collect_threaded(solver, ham)
 
     for tnsf in threaded_nsf
         next_hfbamplitude.ρ += tnsf.ρ

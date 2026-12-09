@@ -1,7 +1,7 @@
 name = "HartreeFockBogoliubov"
 uuid = "804d6816-852b-11e8-156d-fdb6b2597e74"
 authors = ["Kyungmin Lee <kyungmin.lee.42@gmail.com>"]
-version = "0.6.5"
+version = "0.6.6"
 
 [deps]
 CodecXz = "ba30903b-d9e8-5048-a5ec-d1f5b0d4b47b"
@@ -11,4 +11,20 @@ JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 ProgressMeter = "92933f4c-e287-5a05-a399-4b506db050ca"
+
+[compat]
+CodecXz = "0.7"
+DataStructures = "0.18, 0.19"
+Dates = "1"
+JSON = "0.21, 1"
+julia = "1.10"
+LinearAlgebra = "1"
+Printf = "1"
+ProgressMeter = "1"
+Test = "1"
+
+[extras]
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]
