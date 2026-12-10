@@ -148,7 +148,7 @@ grid, and the grand potential `(E - T S)` per unit cell. The chemical
 potential is part of the Hamiltonian (as an on-site hopping), so `E` already
 contains `-μN`.
 
-This is [`hfbfreeenergy`](@ref) with the plain update.
+This is `hfbfreeenergy` with the plain update.
 """
 function hfbgrandpotential(solver::HFBSolver, hfbfield::HFBField)
     newhfbfield = make_hfbfield(solver, next_hfbamplitude(solver, hfbfield))
