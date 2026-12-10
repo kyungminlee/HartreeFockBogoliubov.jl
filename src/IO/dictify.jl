@@ -8,7 +8,16 @@ import ..HFB
 
 export dictify, objectify
 
+"""
+    dictify(obj)
+
+Turn `obj` into nested `OrderedDict`s, arrays, strings, and real numbers,
+which JSON and YAML can store. Every composite value carries a `"type"`
+entry, which [`objectify`](@ref) uses to rebuild it. A complex number
+becomes `{"type": "Complex", "re": ..., "im": ...}`.
+"""
 dictify(obj::Number) = obj
+dictify(obj::Complex) = OrderedDict("type" => "Complex", "re" => real(obj), "im" => imag(obj))
 dictify(obj::AbstractString) = obj
 dictify(obj::AbstractArray) = [dictify(x) for x in obj]
 dictify(obj::AbstractDict) = OrderedDict(dictify(k) => dictify(v) for (k, v) in obj)
@@ -30,14 +39,14 @@ end
 function dictify(uc::UnitCell{O}) where {O}
     OrderedDict(
         "type" => "UnitCell",
-        "latticevectors" => uc.latticevectors,
+        "latticevectors" => [uc.latticevectors[:, i] for i in 1:size(uc.latticevectors, 2)],
         "orbitals" => dictify(uc.orbitals))
 end
 
 function dictify(hopdiag::Spec.HoppingDiagonal{R}) where {R}
     OrderedDict(
         "type" => "HoppingDiagonal",
-        "amplitude" => hopdiag.amplitude,
+        "amplitude" => dictify(hopdiag.amplitude),
         "i" => hopdiag.i,
         "Ri" => hopdiag.Ri)
 end
@@ -45,7 +54,7 @@ end
 function dictify(hopoff::Spec.HoppingOffdiagonal{C}) where {C}
     OrderedDict(
         "type" => "HoppingOffdiagonal",
-        "amplitude" => hopoff.amplitude,
+        "amplitude" => dictify(hopoff.amplitude),
         "i" => hopoff.i,
         "j" => hopoff.j,
         "Ri" => hopoff.Ri,
@@ -56,7 +65,7 @@ end
 function dictify(intdiag ::Spec.InteractionDiagonal{R}) where {R}
     OrderedDict(
         "type" => "InteractionDiagonal",
-        "amplitude" => intdiag.amplitude,
+        "amplitude" => dictify(intdiag.amplitude),
         "i" => intdiag.i,
         "j" => intdiag.j,
         "Ri" => intdiag.Ri,
@@ -67,7 +76,7 @@ end
 function dictify(intoff ::Spec.InteractionOffdiagonal{C}) where {C}
     OrderedDict(
         "type" => "InteractionOffdiagonal",
-        "amplitude" => intoff.amplitude,
+        "amplitude" => dictify(intoff.amplitude),
         "i" => intoff.i,
         "j" => intoff.j,
         "k" => intoff.k,
@@ -79,6 +88,17 @@ function dictify(intoff ::Spec.InteractionOffdiagonal{C}) where {C}
         )
 end
 
+function dictify(pairing ::Spec.Pairing{C}) where {C}
+    OrderedDict(
+        "type" => "Pairing",
+        "amplitude" => dictify(pairing.amplitude),
+        "i" => pairing.i,
+        "j" => pairing.j,
+        "Ri" => pairing.Ri,
+        "Rj" => pairing.Rj,
+        )
+end
+
 function dictify(hamspec::Spec.FullHamiltonian{O}) where {O}
     OrderedDict(
         "type" => "FullHamiltonian",
@@ -87,13 +107,14 @@ function dictify(hamspec::Spec.FullHamiltonian{O}) where {O}
         "hoppings_offdiagonal" => dictify(hamspec.hoppings_offdiagonal),
         "interactions_diagonal" => dictify(hamspec.interactions_diagonal),
         "interactions_offdiagonal" => dictify(hamspec.interactions_offdiagonal),
+        "pairings" => dictify(hamspec.pairings),
         )
 end
 
 function dictify(hop::HFB.HoppingMeanField{R}) where {R}
     OrderedDict(
         "type" => "HoppingMeanField",
-        "amplitude" => hop.amplitude,
+        "amplitude" => dictify(hop.amplitude),
         "target" => dictify(hop.target),
         "source" => dictify(hop.source),
         "star" => hop.star,
@@ -103,7 +124,7 @@ end
 function dictify(pairing::HFB.PairingMeanField{R}) where {R}
     OrderedDict(
         "type" => "PairingMeanField",
-        "amplitude" => pairing.amplitude,
+        "amplitude" => dictify(pairing.amplitude),
         "target" => dictify(pairing.target),
         "source" => dictify(pairing.source),
         "negate" => pairing.negate,
@@ -118,6 +139,7 @@ function dictify(ham::HFB.HFBHamiltonian{O}) where {O}
         "hoppings_offdiagonal" => dictify(ham.hoppings_offdiagonal),
         "particle_hole_interactions" => dictify(ham.particle_hole_interactions),
         "particle_particle_interactions" => dictify(ham.particle_particle_interactions),
+        "pairings" => dictify(ham.pairings),
         )
 end
 
@@ -132,6 +154,7 @@ function dictify(computer::HFB.HFBComputer{O}) where {O}
         "t_registry"   => dictify(computer.t_registry),
         "Gamma_registry" => dictify(computer.Γ_registry),
         "Delta_registry" => dictify(computer.Δ_registry),
+        "pairings" => dictify(computer.pairings),
     )
 end
 
@@ -164,10 +187,19 @@ function dictify(solution::HFB.HFBField)
 end
 
 
+"""
+    objectify(obj)
+
+Inverse of [`dictify`](@ref). A dictionary with a known `"type"` entry is
+rebuilt as that type; any other dictionary, and arrays, are converted
+element by element. The input may be the output of `dictify` or what a JSON
+or YAML parser returns for it.
+"""
 objectify(obj::Number) = obj
 objectify(obj::AbstractString) = obj
+objectify(obj::Nothing) = obj
 
-objectify(obj::AbstractArray{T,N}) where {T,N} = begin
+function objectify(obj::AbstractArray{T,N}) where {T,N}
     out = [objectify(x) for x in obj]
     DType = Union{}
     for x in out
@@ -179,94 +211,68 @@ objectify(obj::AbstractArray{T,N}) where {T,N} = begin
     return convert(AbstractArray{DType,N}, out)
 end
 
-function objectify(obj::AbstractDict)
-    ks = keys(obj)
-    return OrderedDict(objectify(k) => objectify(obj[k]) for k in ks)
+_ints(x) = Vector{Int}(objectify(x))
+_floats(x) = Vector{Float64}(objectify(x))
+_complexes(x) = Vector{ComplexF64}(objectify(x))
+_site(x) = convert(Tuple{Int, Int, Vector{Int}}, objectify(x))
+
+function _latticevectors(x)
+    lv = objectify(x)
+    lv isa AbstractMatrix && return Matrix{Float64}(lv)
+    return Matrix{Float64}(hcat([Vector{Float64}(v) for v in lv]...))
+end
+
+function _fullhamiltonian(d)
+    unitcell = objectify(d["unitcell"])
+    return Spec.FullHamiltonian{eltype(unitcell.orbitals).parameters[1]}(
+        unitcell,
+        Spec.HoppingDiagonal[objectify(get(d, "hoppings_diagonal", []))...],
+        Spec.HoppingOffdiagonal[objectify(get(d, "hoppings_offdiagonal", []))...],
+        Spec.InteractionDiagonal[objectify(get(d, "interactions_diagonal", []))...],
+        Spec.InteractionOffdiagonal[objectify(get(d, "interactions_offdiagonal", []))...],
+        Spec.Pairing[objectify(get(d, "pairings", []))...])
 end
 
 const DICTHANDLER = Dict(
     "Symbol" => ( d -> Symbol(d["value"]) ),
+    "Complex" => ( d -> complex(d["re"], d["im"]) ),
     "Tuple" => ( d -> tuple(objectify(d["value"])...) ),
-    "FractCoord" => d -> begin
-        whole = objectify(d["whole"])
-        fraction = objectify(d["fraction"])
-        FractCoord(whole, fraction)
-    end,
+    "FractCoord" => d -> FractCoord(_ints(d["whole"]), _floats(d["fraction"])),
     "UnitCell" => d -> begin
-        latticevectors = objectify(d["latticevectors"])
+        latticevectors = _latticevectors(d["latticevectors"])
         orbitals = objectify(d["orbitals"])
-        OrbitalType = typejoin([typeof(orb[1]) for orb in orbitals]...)
-        OrbitalType = isa(OrbitalType, DataType) ? OrbitalType : Any
+        OrbitalType = mapreduce(orb -> typeof(orb[1]), typejoin, orbitals; init=Union{})
+        OrbitalType = isa(OrbitalType, DataType) && OrbitalType !== Union{} ? OrbitalType : Any
         uc = make_unitcell(latticevectors; OrbitalType=OrbitalType)
         for orb in orbitals
             addorbital!(uc, orb[1], orb[2])
         end
         return uc
     end,
-    "HoppingDiagonal" => d -> begin
-        amplitude = objectify(d["amplitude"])
-        i = objectify(d["i"])
-        Ri = objectify(d["Ri"])
-        return Spec.HoppingDiagonal(amplitude, i, Ri)
-    end,
-    "HoppingOffdiagonal" =>  d -> begin
-        amplitude = objectify(d["amplitude"])
-        i = objectify(d["i"])
-        j = objectify(d["j"])
-        Ri = objectify(d["Ri"])
-        Rj = objectify(d["Rj"])
-        return Spec.HoppingOffdiagonal(amplitude, i, j, Ri, Rj)
-    end,
-    "InteractionDiagonal" => d -> begin
-        amplitude = objectify(d["amplitude"])
-        i = objectify(d["i"])
-        j = objectify(d["j"])
-        Ri = objectify(d["Ri"])
-        Rj = objectify(d["Rj"])
-        return Spec.InteractionDiagonal(amplitude, i, j, Ri, Rj)
-    end,
-    "InteractionOffdiagonal" => d-> begin
-        amplitude = objectify(d["amplitude"])
-        i = objectify(d["i"])
-        j = objectify(d["j"])
-        k = objectify(d["k"])
-        l = objectify(d["l"])
-        Ri = objectify(d["Ri"])
-        Rj = objectify(d["Rj"])
-        Rk = objectify(d["Rk"])
-        Rl = objectify(d["Rl"])
-        Spec.InteractionOffdiagonal(amplitude,
-                                    i, j, k, l,
-                                    Ri, Rj, Rk, Rl)
-    end,
-    "Hamiltonian" => d -> begin
-        unitcell = objectify(d["unitcell"])
-        hoppings_diagonal = objectify(d["hoppings_diagonal"])
-        hoppings_offdiagonal = objectify(d["hoppings_offdiagonal"])
-        interactions = objectify(d["interactions"])
-        hamspec = Spec.Hamiltonian(unitcell)
-        for hop in hoppings
-            Spec.addhopping!(hamspec, hop)
-        end
-        for int in interactions
-            Spec.addinteraction!(hamspec, int)
-        end
-        return hamspec
-    end,
+    "HoppingDiagonal" => d -> Spec.HoppingDiagonal(
+        objectify(d["amplitude"]), objectify(d["i"]), _ints(d["Ri"])),
+    "HoppingOffdiagonal" => d -> Spec.HoppingOffdiagonal(
+        objectify(d["amplitude"]), objectify(d["i"]), objectify(d["j"]),
+        _ints(d["Ri"]), _ints(d["Rj"])),
+    "InteractionDiagonal" => d -> Spec.InteractionDiagonal(
+        objectify(d["amplitude"]), objectify(d["i"]), objectify(d["j"]),
+        _ints(d["Ri"]), _ints(d["Rj"])),
+    "InteractionOffdiagonal" => d -> Spec.InteractionOffdiagonal(
+        objectify(d["amplitude"]),
+        objectify(d["i"]), objectify(d["j"]), objectify(d["k"]), objectify(d["l"]),
+        _ints(d["Ri"]), _ints(d["Rj"]), _ints(d["Rk"]), _ints(d["Rl"])),
+    "Pairing" => d -> Spec.Pairing(
+        objectify(d["amplitude"]), objectify(d["i"]), objectify(d["j"]),
+        _ints(d["Ri"]), _ints(d["Rj"])),
+    "FullHamiltonian" => _fullhamiltonian,
+    "Hamiltonian" => _fullhamiltonian,    # name used before FullHamiltonian
     "HoppingMeanField" => d -> begin
-        amplitude = d["amplitude"]
-        target = objectify( d["target"] )
-        source = objectify( d["source"] )
-        star = d["star"]
-        return HFB.HoppingMeanField(amplitude, target, source, star)
+        amplitude = objectify(d["amplitude"])
+        HFB.HoppingMeanField{typeof(amplitude)}(amplitude, _site(d["target"]), _site(d["source"]), d["star"])
     end,
-
     "PairingMeanField" => d -> begin
-        amplitude = d["amplitude"]
-        target = objectify( d["target"] )
-        source = objectify( d["source"] )
-        negate = d["negate"]
-        return HFB.PairingMeanField(amplitude, target, source, negate)
+        amplitude = objectify(d["amplitude"])
+        HFB.PairingMeanField{typeof(amplitude)}(amplitude, _site(d["target"]), _site(d["source"]), d["negate"])
     end,
 
     "HFBHamiltonian" => d -> begin
@@ -279,7 +285,8 @@ const DICTHANDLER = Dict(
                                   hoppings_diagonal,
                                   hoppings_offdiagonal,
                                   particle_hole_interactions,
-                                  particle_particle_interactions)
+                                  particle_particle_interactions,
+                                  Spec.Pairing[objectify(get(d, "pairings", []))...])
     end,
 
     "HFBComputer" => d -> begin
@@ -287,33 +294,30 @@ const DICTHANDLER = Dict(
         hoppings_diagonal = Spec.HoppingDiagonal[objectify(d["hoppings_diagonal"])...]
         hoppings_offdiagonal = Spec.HoppingOffdiagonal[objectify(d["hoppings_offdiagonal"])...]
         temperature = d["temperature"]
-        ρ_registry = objectify(d["rho_registry"])
-        t_registry = objectify(d["t_registry"])
-        Γ_registry = objectify(d["Gamma_registry"])
-        Δ_registry = objectify(d["Delta_registry"])
-        comp = HFB.HFBComputer(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature)
-        comp.ρ_registry = ρ_registry
-        comp.t_registry = t_registry
-        comp.Γ_registry = Γ_registry
-        comp.Δ_registry = Δ_registry
+        pairings = Spec.Pairing[objectify(get(d, "pairings", []))...]
+        comp = HFB.HFBComputer(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature; pairings=pairings)
+        comp.ρ_registry = HFB.CollectRow[objectify(d["rho_registry"])...]
+        comp.t_registry = HFB.CollectRow[objectify(d["t_registry"])...]
+        comp.Γ_registry = HFB.DeployRow[objectify(d["Gamma_registry"])...]
+        comp.Δ_registry = HFB.DeployRow[objectify(d["Delta_registry"])...]
+        return comp
     end,
 
-    "HFBSolver" => d -> begin
-        hamiltonian = objectify(d["hamiltonian"])
-        size = objectify(d["size"])
-        temperature = objectify(d["temperature"])
-        solver = HFB.HFBSolver(hamiltonian, size, temperature)
-        return solver
-    end
+    "HFBSolver" => d -> HFB.HFBSolver(
+        objectify(d["hamiltonian"]), _ints(d["size"]), objectify(d["temperature"])),
+
+    "HFBAmplitude" => d -> HFB.HFBAmplitude(_complexes(d["rho"]), _complexes(d["t"])),
+    "HFBField" => d -> HFB.HFBField(_complexes(d["Gamma"]), _complexes(d["Delta"])),
 )
 
 
-function objectify(dict ::OrderedDict)
-    if haskey(DICTHANDLER, dict["type"])
-        return DICTHANDLER[dict["type"]](dict)
+function objectify(dict::AbstractDict)
+    type = get(dict, "type", nothing)
+    if type isa AbstractString && haskey(DICTHANDLER, type)
+        return DICTHANDLER[type](dict)
     else
-        return dict
+        return OrderedDict(objectify(k) => objectify(v) for (k, v) in dict)
     end
 end
 
-end # module Objectify
+end # module Dictify

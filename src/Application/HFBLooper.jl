@@ -27,7 +27,7 @@ function detectresult(outpath ::AbstractString)
             if isfile(resultfilepath)
                 if endswith(resultfilepath, ".json.xz")
                     open(resultfilepath) do file
-                        stream = XzCompressorStream(file)
+                        stream = XzDecompressorStream(file)
                         result = JSON.parse(stream)
                     end
                 elseif endswith(resultfilepath, ".json")
@@ -60,7 +60,7 @@ function runloop(solver ::HFBSolver;
                  noise ::Real=0,
                  verbose ::Bool=false,
                  update ::Function=simpleupdate,
-                 loop ::Function=loop)
+                 loop ::Function=HFB.loop)
 
     verbose && @info "Entering runloop"
     progressbar = verbose && haskey(ENV, "TERM") && (ENV["TERM"] != "dumb")
@@ -102,8 +102,8 @@ function runloop(solver ::HFBSolver;
 
             if abs(noise) > 0
                 verbose && @info("Adding noise to the values")
-                current_hfbfield.Γ[:] += noise * (2*rand(Float64, size(current_hfbfield.Γ)) - 1)
-                current_hfbfield.Δ[:] += noise * (2*rand(Complex128, size(current_hfbfield.Δ)) - 1 - 1im)
+                current_hfbfield.Γ[:] += noise * (2 .* rand(Float64, size(current_hfbfield.Γ)) .- 1)
+                current_hfbfield.Δ[:] += noise * (2 .* rand(ComplexF64, size(current_hfbfield.Δ)) .- (1 + 1im))
             end
         else
             @warn "Previous solution has wrong size. Using new random solution."

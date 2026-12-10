@@ -1,5 +1,7 @@
 ## Basic functions
 
+using LinearAlgebra
+
 export squarify
 
 """
@@ -12,7 +14,7 @@ In order to make the Hamiltoinian a periodic function of momentum, bring all the
 """
 function squarify(uc::Lattice.UnitCell{O}) where {O}
     newdimension = dimension(uc)
-    newlatticevectors = eye(newdimension)
+    newlatticevectors = Matrix{Float64}(I, newdimension, newdimension)
 
     origin = FractCoord(zeros(Int, newdimension), zeros(Float64, newdimension))
 
@@ -32,7 +34,12 @@ end
 """
 function squarify(ham::Spec.FullHamiltonian{O}) where {O}
     newuc = squarify(ham.unitcell)
-    return FullHamiltonian{O}(newuc, ham.hoppings, ham.interactions)
+    return FullHamiltonian{O}(newuc,
+                              ham.hoppings_diagonal,
+                              ham.hoppings_offdiagonal,
+                              ham.interactions_diagonal,
+                              ham.interactions_offdiagonal,
+                              ham.pairings)
 end
 
 
@@ -45,7 +52,9 @@ end
 function squarify(ham::HFB.HFBHamiltonian{O}) where {O}
     newuc = squarify(ham.unitcell)
     return HFBHamiltonian{O}(newuc,
-                             ham.hoppings,
+                             ham.hoppings_diagonal,
+                             ham.hoppings_offdiagonal,
                              ham.particle_hole_interactions,
-                             ham.particle_particle_interactions)
+                             ham.particle_particle_interactions,
+                             ham.pairings)
 end

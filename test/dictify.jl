@@ -1,127 +1,145 @@
-using HartreeFockBogoliubov
-using HartreeFockBogoliubov.Spec
-using HartreeFockBogoliubov.Generator
-using HartreeFockBogoliubov.HFB
 using HartreeFockBogoliubov.Dictify
-
 using DataStructures
-
-function make_hubbard(μ::Real, t::Real, U::Real, V::Real)
-  unitcell = make_unitcell(eye(2), OrbitalType=Symbol)
-  addorbital!(unitcell, :UP, FractCoord([0, 0], [0.0, 0.0]))
-  addorbital!(unitcell, :DN, FractCoord([0, 0], [0.0, 0.0]))
-
-  hamspec = Spec.FullHamiltonian(unitcell)
-  for sp in [:UP, :DN]
-    Spec.addhopping!(hamspec, Spec.hoppingbycarte(unitcell, -μ, sp, [0.0, 0.0]))
-    Spec.addhopping!(hamspec, Spec.hoppingbycarte(unitcell, -t, sp, sp, [0.0, 0.0], [ 1.0, 0.0]))
-    Spec.addhopping!(hamspec, Spec.hoppingbycarte(unitcell, -t, sp, sp, [0.0, 0.0], [ 0.0, 1.0]))
-  end
-
-  Spec.addinteraction!(hamspec, Spec.interactionbycarte(unitcell, U, :UP, :DN, [0.0, 0.0], [0.0, 0.0]))
-
-  for sp1 in [:UP, :DN], sp2 in [:UP, :DN]
-    Spec.addinteraction!(hamspec, Spec.interactionbycarte(unitcell, V, sp1, sp2, [0.0, 0.0], [1.0, 0.0]))
-    Spec.addinteraction!(hamspec, Spec.interactionbycarte(unitcell, V, sp1, sp2, [0.0, 0.0], [0.0, 1.0]))
-  end
-
-  return hamspec
-end
-
-using YAML
 using JSON
+using YAML
 
-if true
-  o1 = make_unitcell([1 2; 3 4.0])
-  @show o1
+# through a JSON string, into plain `Dict`s
+viajson(d) = JSON.parse(JSON.json(d))
 
-  d1 = dictify(o1)
-  @show d1
-
-  j1 = JSON.json(d1)
-  @show j1
-
-  d2 = JSON.parse(j1; dicttype=OrderedDict)
-  @show d2
-
-  o2 = objectify(d2)
-  @show o2
-
-  exit()
+function viayaml(d)
+    io = IOBuffer()
+    YAML.write(io, d)
+    return YAML.load(String(take!(io)))
 end
 
-begin
-  μ = 0.1
-  t = 0.2
-  U = 0.3
-  V = 0.4
-  nx, ny = 4,4
-  temperature = 0.0
-  ham = make_hubbard(μ,t,U,V)
-  solver = HFBSolver(ham, [nx, ny], temperature)
-  currentsolution = newhfbsolution(solver.hfbcomputer)
+# `dictify` again and compare: equal dictionaries mean equal objects
+function roundtrips(obj)
+    d = dictify(obj)
+    return (dictify(objectify(d)) == d
+            && dictify(objectify(viajson(d))) == d
+            && dictify(objectify(viayaml(d))) == d)
+end
 
-  #=
-  dict = dictify(hamspec)
-  obj = objectify(dict)
-  @show dict
-  @show obj
-  =#
+@testset "Dictify" begin
+    @testset "primitives" begin
+        @test dictify(1) === 1
+        @test dictify(1.5) === 1.5
+        @test dictify("a") == "a"
+        @test objectify(dictify(:UP)) === :UP
+        @test objectify(dictify(0.5 - 2.0im)) === 0.5 - 2.0im
+        @test objectify(viajson(dictify(0.5 - 2.0im))) == 0.5 - 2.0im
+        @test objectify(dictify((1, :A, [1, 2]))) == (1, :A, [1, 2])
+        @test objectify(viajson(dictify((1, :A, [1, 2])))) == (1, :A, [1, 2])
+        @test objectify(dictify([1.0, 2.0])) == [1.0, 2.0]
+        @test objectify(Any[]) == []
+        # a dictionary without a known type is kept as a dictionary
+        @test objectify(Dict("a" => 1, "b" => dictify(:x))) == OrderedDict("a" => 1, "b" => :x)
+        @test objectify(Dict("type" => "Unknown", "a" => 1)) == OrderedDict("type" => "Unknown", "a" => 1)
+        @test roundtrips(Dict("x" => [1, 2, 3], "y" => (:a, 0.5im)))
+    end
 
-  #=
-  foo = dictify(hamspec.unitcell.orbitals[1])
-  @show foo
-  bar = objectify(foo)
-  @show bar
-  =#
+    @testset "lattice" begin
+        fc = FractCoord([1, -2], [0.5, 0.25])
+        fc2 = objectify(viajson(dictify(fc)))
+        @test fc2.whole == fc.whole && fc2.fraction == fc.fraction
+        @test objectify(viajson(dictify(FractCoord([0, 0], [0.0, 0.0])))) isa FractCoord
 
-  println("Spec.Hamiltonian")
-  println("================")
-  dict = dictify(ham)
-  @show dict
+        uc = make_unitcell([1.0 0.5; 0.0 2.0]; OrbitalType=Symbol)
+        addorbital!(uc, :A, FractCoord([0, 0], [0.0, 0.0]))
+        addorbital!(uc, :B, FractCoord([0, 0], [0.5, 0.25]))
+        for conv in (identity, viajson, viayaml)
+            uc2 = objectify(conv(dictify(uc)))
+            @test uc2 isa UnitCell{Symbol}
+            @test uc2.latticevectors == uc.latticevectors
+            @test uc2.reciprocallatticevectors ≈ uc.reciprocallatticevectors
+            @test [name for (name, _) in uc2.orbitals] == [:A, :B]
+            @test getorbitalcoord(uc2, :B).fraction == [0.5, 0.25]
+        end
+        # orbital names of other types
+        uc3 = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Tuple{Symbol, Int})
+        addorbital!(uc3, (:A, 1), FractCoord([0, 0], [0.0, 0.0]))
+        addorbital!(uc3, (:A, 2), FractCoord([0, 0], [0.5, 0.0]))
+        @test objectify(viajson(dictify(uc3))) isa UnitCell{Tuple{Symbol, Int}}
+        @test roundtrips(uc3)
+        uc4 = make_unitcell(reshape([2.0], (1, 1)); OrbitalType=String)
+        addorbital!(uc4, "s", FractCoord([0], [0.0]))
+        @test objectify(viajson(dictify(uc4))) isa UnitCell{String}
+        @test roundtrips(uc4)
+    end
 
-  obj = objectify(dict)
-  @show obj
+    @testset "terms" begin
+        terms = [
+            HoppingDiagonal(0.5, 1, [0, 0]),
+            HoppingDiagonal(1, 2, [1, -1]),
+            HoppingOffdiagonal(0.5 + 0.25im, 1, 2, [0, 0], [1, 0]),
+            HoppingOffdiagonal(-1.5, 1, 1, [0, 0], [0, 1]),
+            InteractionDiagonal(2.0, 1, 2, [0, 0], [0, 0]),
+            InteractionOffdiagonal(0.5im, 1, 2, 1, 2, [0, 0], [0, 0], [1, 0], [1, 0]),
+            InteractionOffdiagonal(0.5, 1, 2, 1, 2, [0, 0], [0, 0], [1, 0], [1, 0]),
+            Pairing(0.25 - 0.5im, 1, 2, [0, 0], [0, 1]),
+            Pairing(0.25, 1, 1, [0, 0], [1, 0]),
+        ]
+        for term in terms, conv in (identity, viajson, viayaml)
+            back = objectify(conv(dictify(term)))
+            @test typeof(back) == typeof(term)
+            @test all(getfield(back, f) == getfield(term, f) for f in fieldnames(typeof(term)))
+        end
+        @test dictify(Pairing(0.25, 1, 2, [0], [1]))["type"] == "Pairing"
+    end
 
-  println()
-  println()
+    @testset "Hamiltonian, solver, fields" begin
+        ham = make_hubbard(0.3, 1.0, 1.5, 0.7)
+        addpairing!(ham, pairingbycarte(ham.unitcell, 0.2 + 0.1im, :UP, :DN, [0.0, 0.0], [0.0, 0.0]))
+        addpairing!(ham, pairingbycarte(ham.unitcell, 0.3, :UP, :UP, [0.0, 0.0], [1.0, 0.0]))
+        push!(ham.interactions_offdiagonal, InteractionOffdiagonal(0.1im, 1, 2, 1, 2, [0, 0], [0, 0], [1, 0], [1, 0]))
+        solver = HFBSolver(ham, [3, 3], 0.25)
+        field = random_field(solver, MersenneTwister(3))
+        amp = next_hfbamplitude(solver, field)
+        k = [0.4, -1.1]
+        H = make_hamiltonian(solver, field)(k)
 
-  println("HFBComputer")
-  println("=================")
-  dict = dictify(solver.hfbcomputer)
-  @show dict
+        @test dictify(ham)["type"] == "FullHamiltonian"
+        @test length(dictify(ham)["pairings"]) == 2
+        @test roundtrips(ham)
+        @test roundtrips(solver.hfbhamiltonian)
+        @test roundtrips(solver.hfbcomputer)
+        @test roundtrips(solver)
+        @test roundtrips(field)
+        @test roundtrips(amp)
 
-  obj = objectify(dict)
-  @show obj
+        for conv in (identity, viajson, viayaml)
+            ham2 = objectify(conv(dictify(ham)))
+            @test ham2 isa FullHamiltonian{Symbol}
+            @test length(ham2.pairings) == 2 && length(ham2.interactions_offdiagonal) == 1
+            # the name used by old files
+            legacy = conv(dictify(ham))
+            legacy["type"] = "Hamiltonian"
+            @test objectify(legacy) isa FullHamiltonian{Symbol}
 
-  println()
-  println()
+            hfbham2 = objectify(conv(dictify(solver.hfbhamiltonian)))
+            @test hfbham2 isa HFBHamiltonian{Symbol}
+            @test length(hfbham2.pairings) == 2
 
-  println("HFBSolver")
-  println("=================")
-  dict = dictify(solver)
-  @show JSON.json(dict)
+            field2 = objectify(conv(dictify(field)))
+            @test field2 isa HFB.HFBField
+            @test field2.Γ == field.Γ && field2.Δ == field.Δ
+            amp2 = objectify(conv(dictify(amp)))
+            @test amp2 isa HFB.HFBAmplitude
+            @test amp2.ρ == amp.ρ && amp2.t == amp.t
 
-  obj = objectify(dict)
-  @show obj
+            computer2 = objectify(conv(dictify(solver.hfbcomputer)))
+            @test computer2 isa HFBComputer{Symbol}
+            @test computer2.temperature == 0.25
+            @test length(computer2.pairings) == 2
+            @test make_hamiltonian(computer2, field2)(k) ≈ H
+            @test make_hfbfield(computer2, amp2).Δ ≈ make_hfbfield(solver, amp).Δ
 
-  jj = JSON.json(dict)
-  dict2 = JSON.parse(jj; dicttype=OrderedDict)
-
-  obj2 = objectify(dict2)
-
-  @show obj2
-
-  objectify(false)
-
-  open("solver.json", "w") do file
-    dict = dictify(solver)
-    write(file, JSON.json(dict))
-  end
-  open("computer.json", "w") do file
-    dict = dictify(solver.hfbcomputer)
-    write(file, JSON.json(dict))
-  end
-
-
+            solver2 = objectify(conv(dictify(solver)))
+            @test solver2 isa HFBSolver{Symbol}
+            @test solver2.size == [3, 3] && solver2.temperature == 0.25
+            @test make_hamiltonian(solver2, field2)(k) ≈ H
+            amp3 = next_hfbamplitude(solver2, field2)
+            @test amp3.ρ ≈ amp.ρ && amp3.t ≈ amp.t
+        end
+    end
 end

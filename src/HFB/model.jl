@@ -102,6 +102,21 @@ mutable struct HFBHamiltonian{O}
     hoppings_offdiagonal ::Vector{HoppingOffdiagonal}
     particle_hole_interactions ::Vector{HoppingMeanField}
     particle_particle_interactions ::Vector{PairingMeanField}
+    pairings ::Vector{Pairing}
+end
+
+
+function HFBHamiltonian{O}(unitcell ::UnitCell{O},
+                           hoppings_diagonal ::AbstractVector,
+                           hoppings_offdiagonal ::AbstractVector,
+                           particle_hole_interactions ::AbstractVector,
+                           particle_particle_interactions ::AbstractVector) where {O}
+    return HFBHamiltonian{O}(unitcell,
+                             hoppings_diagonal,
+                             hoppings_offdiagonal,
+                             particle_hole_interactions,
+                             particle_particle_interactions,
+                             Pairing[])
 end
 
 
@@ -113,12 +128,14 @@ function HFBHamiltonian(
             hoppings_offdiagonal ::AbstractVector{HoppingOffdiagonal},
             particle_hole_interactions ::AbstractVector{HoppingMeanField},
             particle_particle_interactions ::AbstractVector{PairingMeanField},
+            pairings ::AbstractVector{<:Pairing}=Pairing[],
         ) where {O}
     return HFBHamiltonian{O}(unitcell,
                              hoppings_diagonal,
                              hoppings_offdiagonal,
                              particle_hole_interactions,
-                             particle_particle_interactions)
+                             particle_particle_interactions,
+                             pairings)
 end
 
 
@@ -128,7 +145,7 @@ function HFBHamiltonian(fullhamiltonian ::FullHamiltonian{O}) where {O}
     unitcell = fullhamiltonian.unitcell
     hoppings_diagonal = fullhamiltonian.hoppings_diagonal
     hoppings_offdiagonal = fullhamiltonian.hoppings_offdiagonal
-    model = HFBHamiltonian{O}(unitcell, hoppings_diagonal, hoppings_offdiagonal, [], [])
+    model = HFBHamiltonian{O}(unitcell, hoppings_diagonal, hoppings_offdiagonal, [], [], fullhamiltonian.pairings)
     for interaction in fullhamiltonian.interactions_diagonal
         addinteraction!(model, interaction)
     end

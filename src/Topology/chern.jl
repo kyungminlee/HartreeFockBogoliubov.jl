@@ -2,6 +2,8 @@
 using ..Generator
 using LinearAlgebra
 
+export chernnumber
+
 
 """
     chernnumber
@@ -28,7 +30,7 @@ function chernnumber(uc::UnitCell{O},
 
     hk = zeros(ComplexF64, (norb, norb))
     for (i, k) in enumerate(kgrid)
-        hk[:] = 0.0
+        fill!(hk, 0)
         hkgen(k, hk)
         u, v = (eigen(Hermitian(0.5 * (hk + hk')))...,)
         eigenvaluegrid[i, :]     = u[selectband]

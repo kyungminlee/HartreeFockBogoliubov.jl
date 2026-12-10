@@ -13,7 +13,8 @@ export clearΓ!,
 
 export make_hoppingmatrix,
        make_Gammamatrix,
-       make_Deltamatrix
+       make_Deltamatrix,
+       make_pairingmatrix
 
 using LinearAlgebra
 import DataStructures
@@ -62,6 +63,41 @@ mutable struct HFBComputer{O}
     t_registry ::Vector{CollectRow}
     Γ_registry ::Vector{DeployRow}
     Δ_registry ::Vector{DeployRow}
+
+    "fixed anomalous terms, added to the pairing block as they are"
+    pairings ::Vector{Spec.Pairing}
+end
+
+
+function HFBComputer{O}(unitcell ::UnitCell{O},
+                        hoppings_diagonal ::AbstractVector,
+                        hoppings_offdiagonal ::AbstractVector,
+                        temperature ::Real,
+                        fermi ::Function,
+                        ρ_registry ::AbstractVector,
+                        t_registry ::AbstractVector,
+                        Γ_registry ::AbstractVector,
+                        Δ_registry ::AbstractVector) where {O}
+    return HFBComputer{O}(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature,
+                          fermi, ρ_registry, t_registry, Γ_registry, Δ_registry, Spec.Pairing[])
+end
+
+
+"""
+    fixedpairingrows(computer)
+
+The fixed anomalous terms of `computer` as rows `(i, j, r, Δ)`, with `r` the
+cartesian displacement from orbital `i` to orbital `j`. Each row stands for
+`Δ c†(i) c†(j) + h.c.` and enters the pairing block the way a row of the
+`Δ_registry` does.
+"""
+function fixedpairingrows(computer ::HFBComputer)
+    uc = computer.unitcell
+    return map(computer.pairings) do pairing
+        ri = fract2carte(uc, getorbitalcoord(uc, pairing.i))
+        rj = fract2carte(uc, getorbitalcoord(uc, pairing.j) + (pairing.Rj - pairing.Ri))
+        (pairing.i, pairing.j, Vector{Float64}(rj - ri), ComplexF64(pairing.amplitude))
+    end
 end
 
 
@@ -70,9 +106,10 @@ end
 function HFBComputer(unitcell ::UnitCell{O},
                      hoppings_diagonal ::AbstractVector{Spec.HoppingDiagonal},
                      hoppings_offdiagonal ::AbstractVector{Spec.HoppingOffdiagonal},
-                     temperature ::Real) where {O}
+                     temperature ::Real;
+                     pairings ::AbstractVector{<:Spec.Pairing}=Spec.Pairing[]) where {O}
     fermi = fermidirac(temperature)
-    return HFBComputer{O}(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature, fermi, [], [], [], [])
+    return HFBComputer{O}(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature, fermi, [], [], [], [], pairings)
 end
 
 
@@ -217,7 +254,8 @@ function HFBComputer(ham ::HFBHamiltonian{O},
                           hoppings_offdiagonal,
                           temperature, fermi,
                           ρ_registry, t_registry,
-                          Γ_registry, Δ_registry)
+                          Γ_registry, Δ_registry,
+                          Vector{Spec.Pairing}(ham.pairings))
 end
 
 
@@ -422,6 +460,30 @@ end
 
 
 """
+    make_pairingmatrix(computer)
+
+Return a generator (a function of momentum) of the pairing block due to the
+fixed anomalous terms `computer.pairings`, in the convention of
+[`make_Deltamatrix`](@ref). Unlike the mean field Δ, it is part of the
+Hamiltonian itself: its energy `Σ_ij P[i,j] conj(t[i,j])` counts in full,
+without the factor ½ of the mean-field terms.
+"""
+function make_pairingmatrix(computer ::HFBComputer) ::Function
+    norb = numorbital(computer.unitcell)
+    fixedpairings = fixedpairingrows(computer)
+    function ret(momentum ::AbstractVector{Float64}) ::Matrix{ComplexF64}
+        out = zeros(ComplexF64, (norb, norb))
+        for (i, j, r, Δ) in fixedpairings
+            phase = cis(dot(momentum, r))
+            out[i,j] += Δ * phase
+            out[j,i] -= Δ * conj(phase)
+        end
+        return out
+    end
+end
+
+
+"""
 """
 function make_hamiltonian(computer ::HFBComputer,
                           theΓs ::AbstractVector{<:Number},
@@ -448,6 +510,7 @@ function make_hamiltonian(computer ::HFBComputer,
         @assert( !isdiag )
         @assert( !(i==j && all(x -> isapprox(x, 0), r)) )
     end
+    fixedpairings = fixedpairingrows(computer)
 
     function ret(momentum ::AbstractVector{Float64}) ::Matrix{ComplexF64}
         #out = zeros(ComplexF64, (norb, 2, norb, 2))
@@ -482,6 +545,16 @@ function make_hamiltonian(computer ::HFBComputer,
 
         # 3/3. Delta
         for ((isdiag, i, j, r, _), Δ) in zip(Δ_registry, Δs)
+            phase = cis(dot(momentum, r))
+            val1 = Δ * phase
+            val2 = Δ * conj(phase)
+            h12[i,j] += val1
+            h12[j,i] -= val2
+            h21[j,i] += conj(val1)
+            h21[i,j] -= conj(val2)
+        end
+        # the fixed (not self-consistent) anomalous terms
+        for (i, j, r, Δ) in fixedpairings
             phase = cis(dot(momentum, r))
             val1 = Δ * phase
             val2 = Δ * conj(phase)

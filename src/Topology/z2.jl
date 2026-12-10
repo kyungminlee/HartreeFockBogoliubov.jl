@@ -2,6 +2,8 @@ import DataStructures: OrderedDict
 using LinearAlgebra
 using HartreeFockBogoliubov.Symmetry
 
+export z2index, z2invariant
+
 """
 z2index
 
@@ -53,7 +55,7 @@ function z2index(uc::UnitCell{O},
     # check time reversal
     @assert(all(isapprox.(timereversal + transpose(timereversal), 0.0; rtol=rtol, atol=atol)),
             "timereversalmatrix need to be antisymmetric")
-    @assert(isapprox(timereversal*adjoint(timereversal), eye(norb); rtol=rtol, atol=atol),
+    @assert(isapprox(timereversal*adjoint(timereversal), Matrix{Float64}(I, norb, norb); rtol=rtol, atol=atol),
             "timereversalmatrix need to be unitary")
 
     @assert(let
@@ -77,7 +79,7 @@ function z2index(uc::UnitCell{O},
     for (idx, (t, idx2)) in igrid
         if t == :TRIZERO || t == :TRIHALF
             k = kgrid[(i+1 for i in idx)...]
-            hk[:] = 0.0
+            fill!(hk, 0)
             hkgen(k, hk)
             hk2 = timereversal' * hk * timereversal
 
@@ -94,7 +96,7 @@ function z2index(uc::UnitCell{O},
     for (idx, (t, idx2)) in igrid
         if t == :TRIZERO || t == :TRIHALF
             k = kgrid[(i+1 for i in idx)...]
-            hk[:] = 0.0
+            fill!(hk, 0)
             hkgen(k, hk)
             (u, v) = (eigen(Hermitian(0.5 * (hk + hk')))...,)
             @debug("Eigenvalues at TRIM ($k) = $u")
@@ -104,7 +106,7 @@ function z2index(uc::UnitCell{O},
             eigenvectorgrid[idx] = v[:, selectbands]
         elseif t == :POSZERO || t == :POSHALF || t == :POSINT
             k = kgrid[(i+1 for i in idx)...]
-            hk[:] = 0.0
+            fill!(hk, 0)
             hkgen(k, hk)
             (u, v) = (eigen(Hermitian(0.5 * (hk + hk')))...,)
             eigenvaluegrid[idx] = u[selectbands]

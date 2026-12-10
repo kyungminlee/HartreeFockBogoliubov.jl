@@ -1,13 +1,11 @@
 export HFBSolver
 export next_hfbamplitude,
        next_hfbamplitude!,
-       #next_hfbsolution,
-       #next_hfbfield,
+       next_hfbfield,
        next_hfbamplitude_threaded,
        next_hfbamplitude_threaded!,
        loop,
        loop_threaded,
-       #loop_python,
        simpleupdate,
        isvalid
 
@@ -116,7 +114,7 @@ end
 
 """
 """
-function next_hfbfield(solver ::HFBSolver, hfbfield ::HFBField) ::HFBAmplitude
+function next_hfbfield(solver ::HFBSolver, hfbfield ::HFBField) ::HFBField
     nsf = make_hfbamplitude(solver.hfbcomputer)
     ham = make_hamiltonian(solver.hfbcomputer, hfbfield)
     for momentum in solver.momentumgrid
@@ -130,44 +128,6 @@ function next_hfbfield(solver ::HFBSolver, hfbfield ::HFBField) ::HFBAmplitude
     return make_hfbfield(solver, nsf)
 end
 
-
-#=
-"""
-"""
-function next_hfbsolution(solver ::HFBSolver, hfbfield ::HFBField) ::HFBAmplitude
-    nsf = make_hfbamplitude(solver.hfbcomputer)
-    ham = make_hamiltonian(solver.hfbcomputer, hfbfield)
-    for momentum in solver.momentumgrid
-        hk = ham(momentum)
-        #(eivals, eivecs) = (LinearAlgebra.eigen(LinearAlgebra.Hermitian(hk))...,)
-        (eivals, eivecs) = solver.eigensolver(hk)
-
-        solver.greencollector(momentum, eivals, eivecs, nsf)
-    end
-    nsf.ρ /= length(solver.momentumgrid)
-    nsf.t /= length(solver.momentumgrid)
-    return (nsf, make_hfbfield(solver, nsf))
-end
-=#
-
-
-#=
-"""
-"""
-function getnextsolutionpython(solver ::HFBSolver{T}, sol ::HFBAmplitude) ::HFBAmplitude where {T}
-    newsol = make_hfbfield(solver.hfbcomputer)
-    ham = makehamiltonian(solver.hfbcomputer, sol.Γ, sol.Δ)
-    for momentum in solver.momentumgrid
-        hk = ham(momentum)
-        (eivals, eivecs) = npl[:eigh](hk)
-        solver.greencollector(momentum, eivals, eivecs, newsol.ρ, newsol.t)
-    end
-    newsol.ρ /= length(solver.momentumgrid)
-    newsol.t /= length(solver.momentumgrid)
-    newsol.Γ[:], newsol.Δ[:] = HFB.computehfbfields(solver.hfbcomputer, newsol.ρ, newsol.t)
-    return newsol
-end
-=#
 
 """
     _collect_threaded(solver, ham)
@@ -260,7 +220,7 @@ Perform selfconsistency loop a number of times with the given precondition and g
 
 # Arguments
 * `solver ::HFBSolver{T}`
-* `sol::HFBAmplitude`
+* `hfbfield ::HFBField`: starting mean field, updated in place
 * `run::Integer`
 
 # Optional Arguments
@@ -289,13 +249,13 @@ end
 
 
 """
-    loop
+    loop_threaded
 
-Perform selfconsistency loop a number of times with the given precondition and given update functions.
+Same as [`loop`](@ref), with the momentum sum of every iteration done in parallel.
 
 # Arguments
 * `solver ::HFBSolver{T}`
-* `sf::HFBAmplitude`
+* `hfbfield ::HFBField`: starting mean field, updated in place
 * `run::Integer`
 
 # Optional Arguments
@@ -305,7 +265,7 @@ Perform selfconsistency loop a number of times with the given precondition and g
 `callback(i, run)`
 """
 function loop_threaded(solver ::HFBSolver,
-                       hfbamplitude ::HFBAmplitude,
+                       hfbfield ::HFBField,
                        run ::Integer;
                        update::Function=simpleupdate,
                        precondition::Function=identity,
@@ -323,47 +283,10 @@ function loop_threaded(solver ::HFBSolver,
 end
 
 
-#=
-"""
-    loop
-
-Perform selfconsistency loop a number of times with the given precondition and given update functions
-using Python's `numpy.linalg.eigh` (which hopefully is using MKL library).
-
-# Arguments
-* `solver ::HFBSolver{T}`
-* `sf::HFBAmplitude`
-* `run::Integer`
-
-# Optional Arguments
-* `update::Function=simpleupdate`
-* `precondition::Function=identity`
-* `callback::Function=_noop`: Function called after every update as
-`callback(i, run)`
-"""
-function looppython(solver ::HFBSolver{O},
-                    sf::HFBAmplitude,
-                    run::Integer;
-                    update::Function=simpleupdate,
-                    precondition::Function=identity,
-                    callback::Function=_noop,
-                    ) ::HFBAmplitude where {O}
-    sol = copy(sol)
-    for i in 1:run
-        precondition(sol)
-        newsol = getnextsolutionpython(solver, sol)
-        update(sol, newsol)
-        callback(i, run)
-    end
-    sol
-end
-=#
-
-
 # ===== Functions from HFBComputer
 for fname in [:make_hfbamplitude,
               :make_hfbfield,
-              :make_hoppingmatrix, :make_Gammamatrix, :make_Deltamatrix,
+              :make_hoppingmatrix, :make_Gammamatrix, :make_Deltamatrix, :make_pairingmatrix,
               :make_hamiltonian,
               :make_greencollector,
               :make_hint,

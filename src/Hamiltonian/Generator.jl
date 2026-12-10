@@ -79,7 +79,7 @@ function hopping_inplace(uc ::UnitCell{O},
         elseif isa(hop, HoppingOffdiagonal)
             push!(hops_offdiag, hop)
         else
-            assert(false, "Hopping should be either diagonal or offdiagonal")
+            throw(ArgumentError("Hopping should be either diagonal or offdiagonal"))
         end
     end
     func_diag = hopping_inplace(uc, hops_diag)

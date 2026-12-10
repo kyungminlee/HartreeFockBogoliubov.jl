@@ -2,6 +2,7 @@
 using ..Lattice
 using ..Spec
 using ..HFB
+import ..HFB: freeze
 
 export nambufy
 export freeze
@@ -81,12 +82,16 @@ end
 
 
 """
-    freeze
+    freeze(computer, hfbfield)
 
-    Create a hopping hamiltonian out of HFB Hamiltonian and Solution
+Create a hopping Hamiltonian in the Nambu basis out of the HFB computer and a
+mean field: returns `(nambuunitcell, hoppings_diagonal, hoppings_offdiagonal)`
+such that `Generator.hopping_inplace` of them reproduces the Bogoliubov-de
+Gennes matrix of `make_hamiltonian(computer, hfbfield)`.
 
-    Order:
-    electrons......, HOLE......
+The orbitals are ordered as in [`nambufy`](@ref): particle `2i-1`, hole `2i`.
+The hoppings, the mean fields `Γ` and `Δ`, and the fixed pairing terms of the
+computer are all included.
 """
 function freeze(computer ::HFBComputer{O},
                 hfbfield ::HFBField) where {O}
@@ -94,7 +99,7 @@ function freeze(computer ::HFBComputer{O},
     unitcell = computer.unitcell
     nambuunitcell = nambufy(unitcell)
     hoppings_diagonal = HoppingDiagonal[]
-    hoppings_offdiagonal = HoppingOffiagonal[]
+    hoppings_offdiagonal = HoppingOffdiagonal[]
 
     for hop in computer.hoppings_diagonal
         (hop1, hop2) = nambufy(hop)
@@ -108,7 +113,7 @@ function freeze(computer ::HFBComputer{O},
     end
 
     # 2/3. Gamma
-    for (idx, Γ) in enumerate(tf.Γ)
+    for (idx, Γ) in enumerate(hfbfield.Γ)
         (isdiag, i, j, r, _) = computer.Γ_registry[idx]
         if isdiag
             @assert(i==j && all(x -> isapprox(x, 0.0), r))
@@ -133,7 +138,7 @@ function freeze(computer ::HFBComputer{O},
     end
 
     # 3/3. Delta
-    for (idx, Δ) in enumerate(tf.Δ)
+    for (idx, Δ) in enumerate(hfbfield.Δ)
         #info("Adding $Δ to the frozen hoppings")
         (isdiag, i, j, r, _) = computer.Δ_registry[idx]
 
@@ -147,6 +152,14 @@ function freeze(computer ::HFBComputer{O},
 
         #@show ( Δ, i, j + norb, Ri, Rj)
         #@show (-Δ, j, i + norb, Rj, Ri)
+        push!(hoppings_offdiagonal, HoppingOffdiagonal{ComplexF64}( Δ , i*2-1, j*2, Ri, Rj))
+        push!(hoppings_offdiagonal, HoppingOffdiagonal{ComplexF64}(-Δ , j*2-1, i*2, Rj, Ri))
+    end
+
+    # Fixed pairing terms
+    for pairing in computer.pairings
+        Δ = ComplexF64(pairing.amplitude)
+        (i, j, Ri, Rj) = (pairing.i, pairing.j, pairing.Ri, pairing.Rj)
         push!(hoppings_offdiagonal, HoppingOffdiagonal{ComplexF64}( Δ , i*2-1, j*2, Ri, Rj))
         push!(hoppings_offdiagonal, HoppingOffdiagonal{ComplexF64}(-Δ , j*2-1, i*2, Rj, Ri))
     end

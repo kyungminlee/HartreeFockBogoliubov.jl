@@ -33,7 +33,7 @@ function isvalidtimereversalmatrix(
         return false
     elseif ! isapprox(mat + transpose(mat), zero(mat); atol=tol)
         return false
-    elseif ! isapprox(mat * adjoint(mat), eye(mat); atol=tol)
+    elseif ! isapprox(mat * adjoint(mat), I; atol=tol)
         return false
     else
         return true

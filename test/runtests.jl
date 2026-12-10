@@ -20,7 +20,9 @@ include("unitcell.jl")
 include("hamiltonian-terms.jl")
 include("spec.jl")
 include("generator.jl")
+include("pairing.jl")
 
 
-#include("hfb.jl")
-#include("dictify.jl")
+include("hfb.jl")
+include("dictify.jl")
+include("looper.jl")
