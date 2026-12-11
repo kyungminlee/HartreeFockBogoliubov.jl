@@ -128,7 +128,9 @@ Return the condensate which minimizes the energy with the amplitudes of the
 fluctuations `hfbamplitude` kept fixed, starting from `condensate`, with
 Newton's method and a line search. The iteration stops when no element of
 [`condensategradient`](@ref) is larger than `tolerance` in absolute value;
-a warning is issued if this is not reached within `maxiter` iterations.
+an error is thrown if this is not reached within `maxiter` iterations, which
+happens, for example, when the energy is not bounded from below (when the
+interaction does not keep the density of every orbital finite).
 
 Zero is always a stationary point, so the starting `condensate` should not be
 zero. The overall phase of the condensate is arbitrary unless the Hamiltonian
@@ -191,7 +193,9 @@ function solvecondensate(computer ::HFBComputer,
         converged = maximum(abs, G) <= 2 * tolerance
     end
     if !converged
-        @warn "solvecondensate did not converge" maxiter gradient=maximum(abs, G)/2
+        error("solvecondensate did not converge in $(maxiter) iterations " *
+              "(gradient $(maximum(abs, G) / 2)); " *
+              "the energy may not be bounded from below")
     end
     return tocomplex(x)
 end
@@ -298,7 +302,8 @@ Without the fluctuations, the Bogoliubov-de Gennes Hamiltonian of the
 Gross-Pitaevskii condensate has a zero mode at zero momentum, and it is not
 positive definite for a smaller condensate; hence the factor. An
 `ArgumentError` is thrown if the Hamiltonian of an iteration is not positive
-definite.
+definite or has a zero mode, and an error if the energy has no minimum with
+respect to the condensate ([`solvecondensate`](@ref)).
 
 The selfconsistent Hartree-Fock-Bogoliubov spectrum has a gap, unlike the
 exact one (the approximation is conserving, not gapless). A condensate with a

@@ -245,13 +245,14 @@ hfbfield = make_hfbfield(solver, condensateamplitude(solver, condensate))
 
 After the loop, `hfbamplitude` holds the amplitudes of the fluctuations, and `hfbfield` the mean field of the fluctuations and the condensate together, from which `make_hamiltonian(solver, hfbfield)` gives the quasiparticle Hamiltonian. Some remarks:
 
-- **Starting point.** The Hamiltonian of the Gross-Pitaevskii condensate without fluctuations has a zero mode at zero momentum (the Bogoliubov spectrum is gapless), which cannot be diagonalized, and with a smaller condensate it is not positive definite. Hence the starting condensate above is made slightly larger. Zero is always a stationary point of the energy, so `solvecondensate` should not be started from zero.
+- **Starting point.** The Hamiltonian of the Gross-Pitaevskii condensate without fluctuations has a zero mode at zero momentum (the Bogoliubov spectrum is gapless), which cannot be diagonalized, and with a smaller condensate it is not positive definite; both throw an `ArgumentError`. Hence the starting condensate above is made slightly larger. Zero is always a stationary point of the energy, so `solvecondensate` should not be started from zero.
 - **Gap.** The self-consistent Hartree-Fock-Bogoliubov spectrum has a gap at zero momentum, although the exact spectrum is gapless (the Hugenholtz-Pines theorem). This is a known property of the approximation, which is conserving and variational but not gapless.
 - **Phase.** Unless the Hamiltonian has fixed pairing terms, the overall phase of the condensate is arbitrary; it stays that of the starting point.
 - **Chemical potential.** As without a condensate, the chemical potential is a hopping term of the Hamiltonian and is kept fixed; the density is ``\tilde{\rho}_{ii} + |\phi_{i}|^{2}``.
 
 ### Limitations
 
+- The energy has to be bounded from below as a function of the condensate: the interaction has to keep the density of every orbital finite (an on-site repulsion, for example). Otherwise `solvecondensate` throws an error.
 - A condensate has to be the same in every unit cell. For a condensate with a nonzero momentum, enlarge the unit cell.
 - The self-consistency loop can take the mean field out of the region where the Hartree-Fock-Bogoliubov Hamiltonian is positive definite, in which case an `ArgumentError` is thrown; a smaller step (the `update` argument of `loop`) or a better starting point may help.
 - The linearized gap equation (`linearizedpairingkernel`) and `freeze` are defined for fermions only, and throw an `ArgumentError` for a bosonic Hamiltonian. The functions of `Topology` assume a fermionic Hamiltonian.

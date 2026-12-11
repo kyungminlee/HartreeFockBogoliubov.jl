@@ -176,7 +176,17 @@ end
         # no condensate below the band
         below = HFBSolver(make_bosehubbard(1, -2.5, t, v), [8], 0.0)
         @test isapprox(solvecondensate(below, make_hfbamplitude(below), [0.5]), [0.0]; atol=1e-4)
-        @test_logs (:warn, r"did not converge") solvecondensate(solver, empty, [0.3]; maxiter=1)
+        err = try
+            solvecondensate(solver, empty, [0.3]; maxiter=1)
+        catch e
+            e
+        end
+        @test err isa ErrorException && occursin("did not converge", err.msg)
+        # only a repulsion between the two orbitals: no minimum
+        unbounded = HFBSolver(make_boseladder(0.5, 0.2, 1.0, 0.4, 0.0), [6], 0.0)
+        @test_throws ErrorException solvecondensate(unbounded, make_hfbamplitude(unbounded), [1.0, 1.0])
+        field = make_hfbfield(unbounded, condensateamplitude(unbounded, [1.0, 1.0]))
+        @test_throws Exception loop(unbounded, field, ComplexF64[1.0, 1.0], 5)
 
         # two orbitals, with a fixed pairing which fixes the phase
         ladder = HFBSolver(make_bosedimer(-1.0, -1.4, 1.0, 0.3, 0.4, 0.2 + 0.1im), [6], 0.0)
@@ -206,6 +216,16 @@ end
         end
         # the zero mode at zero momentum
         @test isapprox(minimum(eigvals(Hermitian(hk([0.0])))), 0; atol=1e-8)
+        # which is an error, not a meaningless result
+        err = try
+            next_hfbamplitude(solver, field)
+        catch e
+            e
+        end
+        @test err isa ArgumentError && occursin("condensate", err.msg)
+        @test_throws ArgumentError loop(solver, field, copy(φ), 1)
+        @test_throws ArgumentError hfbgrandpotential(solver, field, φ)
+        @test_throws ArgumentError paraunitaryeigen([1.0 1.0; 1.0 1.0])
         # and no stable quasiparticles with a smaller condensate
         small = make_hfbfield(solver, condensateamplitude(solver, 0.9 * φ))
         @test_throws ArgumentError next_hfbamplitude(solver, small)

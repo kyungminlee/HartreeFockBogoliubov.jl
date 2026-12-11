@@ -160,7 +160,8 @@ first `n` and the last `n` elements of `E` are each sorted in increasing
 order. If `H` has the particle-hole structure of a Bogoliubov-de Gennes matrix
 at a momentum equivalent to its opposite, the two halves of `E` are equal.
 
-Throws an `ArgumentError` if `H` is not positive definite. This happens, for
+Throws an `ArgumentError` if `H` is not positive definite, or is singular to
+within rounding (a zero mode). This happens, for
 example, when the chemical potential is not below the bottom of the band: the
 bosons would condense, and the Hamiltonian has to be solved with a condensate
 (see `HFB.loop`). If `momentum` is given, it is included in the error message.
@@ -172,7 +173,9 @@ function paraunitaryeigen(H ::AbstractMatrix{<:Number}; momentum=nothing)
     end
     n = div(m, 2)
     chol = cholesky(Hermitian(Matrix{ComplexF64}(H)); check=false)
-    if !issuccess(chol)
+    # A matrix with a zero mode can pass the factorization by rounding, with a
+    # pivot which is only noise; its quasiparticles would be meaningless.
+    if !issuccess(chol) || !_haspivots(chol.U)
         place = momentum === nothing ? "" : " at momentum $(momentum)"
         throw(ArgumentError(
             "the quadratic Hamiltonian is not positive definite$(place); " *
@@ -189,6 +192,12 @@ function paraunitaryeigen(H ::AbstractMatrix{<:Number}; momentum=nothing)
     E = abs.(L)
     T = (K \ U) * Diagonal(sqrt.(E))
     return (E, T)
+end
+
+
+function _haspivots(K ::AbstractMatrix{<:Number})
+    pivots = [abs2(K[i, i]) for i in 1:size(K, 1)]
+    return minimum(pivots) > 1E-12 * maximum(pivots)
 end
 
 
