@@ -45,7 +45,7 @@ using LinearAlgebra
         addhopping!(ham, hoppingbycarte(uc, ε, :DN, [0.0]))
         addpairing!(ham, pairingbycarte(uc, Δ, :UP, :DN, [0.0], [0.0]))
         # an interaction, so that the pair amplitude is collected; fields stay zero
-        Spec.addinteraction!(ham, interactionbycarte(uc, -1.0, :UP, :DN, [0.0], [0.0]))
+        addinteraction!(ham, interactionbycarte(uc, -1.0, :UP, :DN, [0.0], [0.0]))
 
         solver = HFBSolver(ham, [1], 0.0)
         @test length(solver.hfbhamiltonian.pairings) == 1

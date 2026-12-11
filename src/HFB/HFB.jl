@@ -4,6 +4,9 @@ using ..Lattice
 using ..Spec
 using ..Generator
 
+# one generic function for both the specification and the mean-field Hamiltonian
+import ..Spec: addinteraction!
+
 # `isvalid` extends the function in Base so that it need not be qualified
 import Base: isvalid
 

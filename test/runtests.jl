@@ -24,5 +24,8 @@ include("pairing.jl")
 
 
 include("hfb.jl")
+include("linearizedgap.jl")
 include("dictify.jl")
 include("looper.jl")
+include("topology.jl")
+include("dumper.jl")

@@ -1,29 +1,26 @@
 export isvalidtimereversalmatrix
 export istimereversal,
-       iscanonicaltimereversalinvariant,
        timereversalindexgrid,
        degenerategroups
 export kramerpairup!,
        kramerpairupblock!
 
 using LinearAlgebra
+import DataStructures: OrderedDict
 
 using ..Lattice
 using ..Spec
 
 
 """
-    isvalidtimereversalmatrix
+    isvalidtimereversalmatrix(mat; tol=sqrt(eps(Float64)))
 
-Test whether the given matrix is a valid unitary matrix for the time reversal operation.
+Test whether the given matrix is a valid unitary matrix for the time reversal operation
+``T = U ⋅ K``, where ``K`` is the complex conjugation.
 
-    ```math
-    T = U ⋅ K
-    ```
-
-    ``U`` must satisfy the two conditions:
-    1. ``U U^{\\dagger} = 1`` (from unitarity of ``U``)
-    2. ``U = - U^{\\mathsf{T}}`` (from `T^2 = -1`)
+``U`` must satisfy the two conditions:
+1. ``U U^{\\dagger} = 1`` (from unitarity of ``U``)
+2. ``U = - U^{\\mathsf{T}}`` (from ``T^2 = -1``)
 """
 function isvalidtimereversalmatrix(
             mat::AbstractMatrix{<:Number};
@@ -41,36 +38,27 @@ function isvalidtimereversalmatrix(
 end
 
 
+"""
+    istimereversal(a, theta)
+
+Test whether the matrix `a` is invariant under the time reversal operation
+whose unitary part is `theta`, i.e. whether `a == conj(theta' * a * theta)`
+within the absolute tolerance `sqrt(eps(Float64))`.
+"""
 function istimereversal(a ::AbstractMatrix{C2}, theta ::AbstractMatrix{C1}) where {C1 <: Number, C2 <: Number}
-  @show maximum(abs.( a - conj(adjoint(theta) * a * theta)))
   return all(isapprox.( a - conj(adjoint(theta) * a * theta), 0
                           ; atol=sqrt(eps(Float64))))
 end
 
 
-function iscanonicaltimereversalinvariant(
-    unitcell::UnitCell,
-    timereversalmatrix::AbstractMatrix{<:Number},
-    hoppings::AbstractVector{Hopping};
-    tol::Real = sqrt(eps(Float64)),
-    momentumgridsize = nothing
-    )
-
-    # 1. Check whether the orbitals are Kramer-paired.
-    # 2. Check whether the location of all orbitals are at the origin (for periodicity of the Hamiltonian in momentum space)
-    # 3. Check whether the the hoppings can be Kramer-paired
-
-    # 4. Construct Hamiltonian as function of momentum
-    # 5. Check whether the H(0) and H(G) are the same
-    # 6. Check whether H(k) = U ⋅ H(-k) ⋅ U⁻¹
-    error("unimplemented")
-end
-
-
-
 """
-generate k-space grid
-(which has (2 n1, 2 n2) points TOTAL in the Brillouin zone)
+    timereversalindexgrid(n1, n2)
+
+Generate k-space grid
+(which has (2 n1, 2 n2) points TOTAL in the Brillouin zone).
+The keys are the zero-based indices `[i1, i2]`, and the values are tuples of
+the type of the point and the index of the point it is determined by
+(its time reversal partner for the `NEG` types, itself otherwise).
 
 # Example
 
@@ -128,6 +116,13 @@ function timereversalindexgrid(n1 ::Integer, n2 ::Integer)
 end
 
 
+"""
+    degenerategroups(values; tolerance=sqrt(eps(Float64)))
+
+Group the indices of the sorted `values` into runs of degenerate values:
+neighboring values whose difference is less than `tolerance` belong to the
+same group. Returns a vector of vectors of indices.
+"""
 function degenerategroups(values::AbstractVector{<:Real};
                           tolerance::Real = sqrt(eps(Float64))) ::Vector{Vector{Int}}
     @assert(tolerance > 0)
@@ -159,71 +154,13 @@ end
 
 
 """
+    kramerpairup!(eigenvalues, eigenvectors, theta; tolerance=sqrt(eps(Float64)))
 
-Get the phase of hamiltonian function.
-    Returns nan if no phase
-
+Rotate the `eigenvectors` (columns) within each degenerate group of
+`eigenvalues` in place, such that the columns `2p-1` and `2p` of each group
+form a Kramers pair: `ψ[2p] = theta * conj(ψ[2p-1])`.
+Every degenerate group needs to contain an even number of eigenvalues.
 """
-function getnambuphase(
-    unitcell ::UnitCell{O},
-    Deltafunction ::Function,
-    timereversalmatrix ::AbstractMatrix{<:Number},
-    n1 ::Integer, n2 ::Integer,
-    ) where {O}
-
-    squareunitcell = squarify(unitcell)
-    kgrid = momentumgrid(squareunitcell, [2n1, 2n2])
-    igrid = timereversalindexgrid(n1, n2)
-
-    Δgrid = Dict()
-    for (idx, (t, idx2)) in igrid
-        k = kgrid[(i+1 for i in idx)...]
-        Δ = Deltafunction(k)
-        Δgrid[idx] = Δ
-    end
-
-    phasegrid = Dict()
-    for (idx, (t, idx2)) in igrid
-        Δ1 = Δgrid[idx]
-        Δ2 = Δgrid[idx2]
-        Δ1c = conj(timereversalmatrix * Δ * adjoint(timereversalmatrix))
-        Δ1cf = [Iterators.flatten(Δ1c)...]
-        Δ2f  = [Iterators.flatten(Δ2)...]
-
-        Δ1cn = norm(Δ1cf)
-        Δ2n  = norm(Δ2f)
-
-        @assert( isapprox(Δ1cn, Δ2n; atol=tolerance) )
-
-        phase = if Δ1cn > tolerance && Δ2n > tolerance
-            phi = dot(Δ1cf, Δ2f)
-            phi / abs(phi)
-        else
-            NaN
-        end
-
-        phasegrid[idx] = phi
-
-        #=
-        if t == :TRIZERO || t == :TRIHALF
-
-        elseif t == :POSZERO || t == :POSHALF || t == :POSINT
-
-        elseif t == :NEGZERO || t == :NEGHALF
-
-        else
-            @error("Unknown type $t")
-        end
-        =#
-    end
-
-
-end
-
-
-
-
-
 function kramerpairup!(eigenvalues::AbstractVector{<:Real},
                       eigenvectors::AbstractMatrix{<:Number},
                       theta::AbstractMatrix{<:Number};
@@ -239,11 +176,18 @@ function kramerpairup!(eigenvalues::AbstractVector{<:Real},
     for dg in dgs
         kramerpairupblock!(view(eigenvectors, :, dg), theta; tolerance=tolerance)
     end
-
-
+    return eigenvectors
 end
 
 
+"""
+    kramerpairupblock!(a, theta; tolerance=sqrt(eps(Float64)))
+
+Replace the columns of `a`, which span a subspace invariant under the time
+reversal operation with unitary part `theta`, in place by an orthonormal basis
+of the same subspace made of Kramers pairs: column `2p` is
+`theta * conj(column 2p-1)`.
+"""
 function kramerpairupblock!(a ::AbstractMatrix{C1},
                             theta ::AbstractMatrix{C2};
                             tolerance::Real = sqrt(eps(Float64))) where {C1<:Number, C2<:Number}
@@ -281,7 +225,6 @@ function kramerpairupblock!(a ::AbstractMatrix{C1},
             for psi in vectorout
                 vec -= psi * dot(psi, vec)
             end
-            #newvec = vec - psi1 * dot(psi1, vec) - psi2 * dot(psi2, vec)
             push!(newvectorqueue, vec)
         end
         vectorqueue = newvectorqueue
@@ -290,23 +233,10 @@ function kramerpairupblock!(a ::AbstractMatrix{C1},
     let
         norms = [norm(vec) for vec in vectorqueue]
         if maximum(norms) > tolerance
-            @warn "norms of remaining vectors exceeds tolerance"
-            @warn "  norms = $(norms)"
-            @warn "  tolerance = $(tolerance)"
+            @warn "norms of remaining vectors exceed tolerance" norms tolerance
         end
     end
-    #@assert(all(isapprox(norm(vec), 0; atol=tolerance) for vec in vectorqueue), "Remaining \"vectors\" in vectorqueue should span zero dimension")
     for i in 1:m
         a[:, i] = vectorout[i]
     end
-end
-
-
-
-
-
-mutable struct TopologicalInvariantSolver
-    unitcell ::UnitCell
-    hoppings ::AbstractVector{Hopping}
-    shape ::Vector{Int}
 end

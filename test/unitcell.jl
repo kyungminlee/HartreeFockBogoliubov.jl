@@ -87,6 +87,24 @@
 
 
 
+  @testset "carte2fract tolerance" begin
+    uc = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String)
+    # every component within `tol` of an integer is snapped, not only the last
+    fc = carte2fract(uc, [1.0 - 1E-5, 2.0 + 1E-5]; tol=1E-4)
+    @test fc.whole == [1, 2]
+    @test fc.fraction == [0.0, 0.0]
+    fc = carte2fract(uc, [2.0 + 1E-5, 1.0 - 1E-5]; tol=1E-4)
+    @test fc.whole == [2, 1]
+    @test fc.fraction == [0.0, 0.0]
+    fc = carte2fract(uc, [1.0 - 1E-5, 2.0 + 1E-5]; tol=1E-8)
+    @test fc.whole == [0, 2]
+    @test isapprox(fc.fraction, [1.0 - 1E-5, 1E-5])
+    # a tiny negative component belongs to the unit cell at zero
+    fc = carte2fract(uc, [-1E-20, 0.5])
+    @test fc.whole == [0, 0]
+    @test fc.fraction == [0.0, 0.5]
+  end
+
   @testset "momentumgrid" begin
     uc = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String)
     kg = momentumgrid(uc, [2,3])
@@ -95,5 +113,34 @@
             @test isapprox(kg[i,j], [2 * pi * (i-1) / 2, 2 * pi * (j-1) / 3])
         end
     end
+  end
+
+  @testset "linpath/momentumpath" begin
+    anchors = [[0.0, 0.0], [1.0, 0.0], [1.0, 2.0]]
+    for nseg in [1, 4, 64]
+      path = (nseg == 64) ? linpath(anchors) : linpath(anchors; nseg=nseg)
+      @test length(path) == 2 * nseg + 1
+      @test path[1] == anchors[1]
+      @test isapprox(path[nseg+1], anchors[2])
+      @test path[end] == anchors[3]
+      for iseg in 1:nseg
+        @test isapprox(path[iseg+1] - path[iseg], [1.0 / nseg, 0.0]; atol=1E-12)
+        @test isapprox(path[nseg+iseg+1] - path[nseg+iseg], [0.0, 2.0 / nseg]; atol=1E-12)
+      end
+    end
+    @test_throws ArgumentError linpath([[0.0, 0.0]])
+    @test_throws ArgumentError linpath([[0.0, 0.0], [1.0]])
+
+    uc = make_unitcell([0.5 0.0; 0.0 1.0]; OrbitalType=String)
+    kpath = momentumpath(uc, [[0.0, 0.0], [0.5, 0.0], [0.5, 0.5]]; nseg=4)
+    @test length(kpath) == 9
+    @test isapprox(kpath[1], [0.0, 0.0])
+    @test isapprox(kpath[5], [2*pi, 0.0])
+    @test isapprox(kpath[end], [2*pi, pi])
+    for i in 1:4
+      @test isapprox(kpath[i+1] - kpath[i], [pi/2, 0.0])
+      @test isapprox(kpath[i+5] - kpath[i+4], [0.0, pi/4])
+    end
+    @test length(momentumpath(uc, [[0.0, 0.0], [0.5, 0.0]])) == 65
   end
 end

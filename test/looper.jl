@@ -10,9 +10,18 @@ using HartreeFockBogoliubov.HFBLooper
         @test detectresult(outpath) == (0, nothing, nothing)
         @test_throws ArgumentError runloop(solver; outpath=outpath, nbunch=0)
 
-        runloop(solver; outpath=outpath, nwarmup=50, nbunch=50, nbatch=20, tolerance=1e-10)
+        @test_throws ArgumentError runloop(solver; outpath=outpath, nbatch=0)
+        @test_throws ArgumentError runloop(solver; outpath=outpath, nwarmup=-1)
+
+        result = runloop(solver; outpath=outpath, nwarmup=50, nbunch=50, nbatch=20, tolerance=1e-10)
         @test isfile(joinpath(outpath, "result.json"))
         (batch, amplitude, field) = detectresult(outpath)
+        # runloop returns the solution that it has written
+        @test result isa Tuple{HFBAmplitude, HFBField}
+        @test result[1].ρ ≈ amplitude.ρ
+        @test result[1].t ≈ amplitude.t
+        @test result[2].Γ ≈ field.Γ
+        @test result[2].Δ ≈ field.Δ
         @test batch >= 1
         @test amplitude isa HFBAmplitude
         @test field isa HFBField
@@ -25,8 +34,9 @@ using HartreeFockBogoliubov.HFBLooper
         @test maximum(abs.(field.Δ)) > 0.1
 
         # restart from the stored result, with noise and a different looper
-        runloop(solver; outpath=outpath, nbunch=50, nbatch=20, tolerance=1e-10, noise=1e-3, loop=loop_threaded)
+        result2 = runloop(solver; outpath=outpath, nbunch=50, nbatch=20, tolerance=1e-10, noise=1e-3, loop=loop_threaded)
         (batch2, _, field2) = detectresult(outpath)
+        @test result2[2].Δ ≈ field2.Δ
         @test batch2 > batch
         @test isfile(joinpath(outpath, "previous_result.json"))
         @test isapprox(abs.(field2.Δ), abs.(field.Δ); atol=1e-6)
@@ -42,5 +52,14 @@ using HartreeFockBogoliubov.HFBLooper
         (batch3, _, field3) = detectresult(outpath)
         @test batch3 == 1234
         @test field3.Δ ≈ field2.Δ
+    end
+
+    # not converged within nbatch: the last solution is still returned
+    mktempdir() do outpath
+        result = runloop(solver; outpath=outpath, nwarmup=1, nbunch=1, nbatch=2, tolerance=0)
+        (batch, amplitude, field) = detectresult(outpath)
+        @test batch == 2
+        @test result[1].t ≈ amplitude.t
+        @test result[2].Δ ≈ field.Δ
     end
 end

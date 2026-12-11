@@ -21,7 +21,7 @@ import DataStructures
 using HartreeFockBogoliubov
 
 """
-`CollectRow` is holds info on how to compute ρ or t.
+`CollectRow` holds info on how to compute ρ or t.
 Its elements are:
 1. Is diagonal? (only for rho)
 2. row orbital
@@ -32,7 +32,7 @@ const CollectRow = Tuple{Bool, Int, Int, Vector{Float64}}
 
 
 """
-`DeployRow` is holds info on how to compute Γ or Δ.
+`DeployRow` holds info on how to compute Γ or Δ.
 Its elements are:
 1. Is diagonal
 2. row orbital
@@ -49,8 +49,23 @@ const DeployRow = Tuple{Bool, Int, Int, Vector{Float64}, Vector{Tuple{Int, Compl
 
 
 """
-`HFBConmputer` is a type holding the ρ, t and Γ, Δ of a Hartree-Fock-Bogoliubov
-Hamiltonian.
+    HFBComputer{O}
+
+`HFBComputer` is a type holding the registries of ρ, t and Γ, Δ of a
+Hartree-Fock-Bogoliubov Hamiltonian, i.e. which expectation values need to be
+computed, and how the mean fields are computed from them.
+
+# Members
+* `unitcell ::UnitCell{O}`
+* `hoppings_diagonal ::Vector{Spec.HoppingDiagonal}`
+* `hoppings_offdiagonal ::Vector{Spec.HoppingOffdiagonal}`
+* `temperature ::Float64`
+* `fermi ::Function`: Fermi-Dirac distribution function at `temperature`
+* `ρ_registry ::Vector{CollectRow}`: particle-hole expectation values to compute
+* `t_registry ::Vector{CollectRow}`: particle-particle expectation values to compute
+* `Γ_registry ::Vector{DeployRow}`: particle-hole mean fields, and their sources in `ρ_registry`
+* `Δ_registry ::Vector{DeployRow}`: particle-particle mean fields, and their sources in `t_registry`
+* `pairings ::Vector{Spec.Pairing}`: fixed anomalous terms, added to the pairing block as they are
 """
 mutable struct HFBComputer{O}
     unitcell ::UnitCell{O}
@@ -102,6 +117,9 @@ end
 
 
 """
+    HFBComputer(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature; pairings=Spec.Pairing[])
+
+Construct an `HFBComputer` with the given hoppings and empty registries (no mean field).
 """
 function HFBComputer(unitcell ::UnitCell{O},
                      hoppings_diagonal ::AbstractVector{Spec.HoppingDiagonal},
@@ -114,6 +132,10 @@ end
 
 
 """
+    make_particleholeregistry(ham)
+
+Return `(ρ_registry, Γ_registry)` for the particle-hole channel interactions of `ham`.
+All the diagonal elements (local densities) are always included.
 """
 function make_particleholeregistry(ham::HFBHamiltonian)
     function getdistance(i ::Int, j ::Int, Rij::Vector{Int}) ::Vector{Float64}
@@ -181,6 +203,9 @@ end
 
 
 """
+    make_particleparticleregistry(ham)
+
+Return `(t_registry, Δ_registry)` for the particle-particle channel interactions of `ham`.
 """
 function make_particleparticleregistry(ham::HFBHamiltonian)
     function getdistance(i ::Int, j ::Int, Rij::Vector{Int}) ::Vector{Float64}
@@ -194,7 +219,6 @@ function make_particleparticleregistry(ham::HFBHamiltonian)
     deploy_reg = Dict()
 
     for hopmf in ham.particle_particle_interactions
-        #v = hopmf.amplitude
         (i,j,Rij) = hopmf.target
         (k,l,Rkl) = hopmf.source
         rij = getdistance(i, j, Rij)
@@ -235,6 +259,12 @@ function make_particleparticleregistry(ham::HFBHamiltonian)
 end
 
 
+"""
+    HFBComputer(ham, temperature; ttol=eps(Float64), etol=sqrt(eps(Float64)))
+
+Construct an `HFBComputer` from the mean-field decomposed Hamiltonian `ham`.
+The optional arguments `ttol` and `etol` are currently not used.
+"""
 function HFBComputer(ham ::HFBHamiltonian{O},
                      temperature ::Real;
                      ttol ::Real=eps(Float64),
@@ -259,6 +289,11 @@ function HFBComputer(ham ::HFBHamiltonian{O},
 end
 
 
+"""
+    clearΓ!(computer)
+
+Remove all the sources of the particle-hole mean fields Γ, so that Γ computed by `computer` is zero.
+"""
 function clearΓ!(computer::HFBComputer)
     for (i, item) in enumerate(computer.Γ_registry)
         computer.Γ_registry[i] = (item[1:end-1]..., [])
@@ -266,6 +301,11 @@ function clearΓ!(computer::HFBComputer)
 end
 
 
+"""
+    clearΔ!(computer)
+
+Remove all the sources of the particle-particle mean fields Δ, so that Δ computed by `computer` is zero.
+"""
 function clearΔ!(computer::HFBComputer)
     for (i, item) in enumerate(computer.Δ_registry)
         computer.Δ_registry[i] = (item[1:end-1]..., [])
@@ -274,7 +314,12 @@ end
 
 
 """
-func : (idx, i, j, r) -> val
+    make_hfbamplitude(computer, funcρ, funct)
+
+Create an `HFBAmplitude` whose elements are given by the functions `funcρ` and
+`funct`, both of which are called as `func(idx, i, j, r)`, with `idx` the index in
+the registry, `i` and `j` the indices of the orbitals, and `r` the displacement.
+The diagonal elements of ρ are made real.
 """
 function make_hfbamplitude(computer ::HFBComputer,
                           funcρ ::Function, funct ::Function) ::HFBAmplitude
@@ -283,14 +328,13 @@ function make_hfbamplitude(computer ::HFBComputer,
 
     for (idx, (isdiag, i, j, r)) in enumerate(computer.ρ_registry)
         v = funcρ(idx, i, j, r)
-        #if i==j && all((x)->x==0, r)
         if isdiag
             ρs[idx] = real(v)
         else
             ρs[idx] = v
         end
     end
-    for (idx, (i, j, r)) in enumerate(computer.t_registry)
+    for (idx, (_, i, j, r)) in enumerate(computer.t_registry)
         ts[idx] = funct(idx, i, j, r)
     end
     return HFBAmplitude(ρs, ts)
@@ -298,7 +342,9 @@ end
 
 
 """
-func : (idx, i, j, r) -> 0
+    make_hfbamplitude(computer)
+
+Create an `HFBAmplitude` filled with zeros.
 """
 function make_hfbamplitude(computer ::HFBComputer) ::HFBAmplitude
     ρs = zeros(ComplexF64, length(computer.ρ_registry))
@@ -308,7 +354,9 @@ end
 
 
 """
-Compute Γ and Δ from ρ and t.
+    make_hfbfield(computer)
+
+Create an `HFBField` filled with zeros.
 """
 function make_hfbfield(computer ::HFBComputer) ::HFBField
     Γs = zeros(ComplexF64, length(computer.Γ_registry))
@@ -318,6 +366,8 @@ end
 
 
 """
+    make_hfbfield(computer, hfbamplitude)
+
 Compute Γ and Δ from ρ and t.
 """
 function make_hfbfield(computer ::HFBComputer,
@@ -346,7 +396,9 @@ end
 
 
 """
-Compute Γ and Δ from ρ and t.
+    compute_hfbfield!(hfbfield, computer, hfbamplitude)
+
+Compute Γ and Δ from ρ and t, and store them in `hfbfield`.
 """
 function compute_hfbfield!(hfbfield ::HFBField,
                            computer ::HFBComputer,
@@ -376,6 +428,8 @@ end
 
 
 """
+    make_hoppingmatrix(computer)
+
 Return a generator of hopping matrix (which is a function of momentum)
 """
 function make_hoppingmatrix(computer::HFBComputer) ::Function
@@ -391,6 +445,9 @@ end
 
 
 """
+    make_Gammamatrix(computer, Γs)
+    make_Gammamatrix(computer, hfbfield)
+
 Return a generator of Γ matrix (which is a function of momentum)
 """
 function make_Gammamatrix(computer::HFBComputer,
@@ -430,6 +487,9 @@ end
 
 
 """
+    make_Deltamatrix(computer, Δs)
+    make_Deltamatrix(computer, hfbfield)
+
 Return a generator of Δ matrix (which is a function of momentum)
 """
 function make_Deltamatrix(computer::HFBComputer,
@@ -484,6 +544,14 @@ end
 
 
 """
+    make_hamiltonian(computer, Γs, Δs)
+    make_hamiltonian(computer, hfbfield)
+    make_hamiltonian(computer, hfbamplitude)
+
+Return a generator (a function of momentum) of the Hartree-Fock-Bogoliubov
+Hamiltonian matrix of size `(2n, 2n)`, where `n` is the number of orbitals.
+With the basis ordered as `(c(k,1), c†(-k,1), c(k,2), c†(-k,2), ...)`, the
+matrix consists of the blocks `h(k) + Γ(k)`, `Δ(k)`, `Δ(k)†`, and `-(h(-k) + Γ(-k))ᵀ`.
 """
 function make_hamiltonian(computer ::HFBComputer,
                           theΓs ::AbstractVector{<:Number},
@@ -513,11 +581,6 @@ function make_hamiltonian(computer ::HFBComputer,
     fixedpairings = fixedpairingrows(computer)
 
     function ret(momentum ::AbstractVector{Float64}) ::Matrix{ComplexF64}
-        #out = zeros(ComplexF64, (norb, 2, norb, 2))
-        #h11 = view(out, :, 1, :, 1)
-        #h12 = view(out, :, 1, :, 2)
-        #h21 = view(out, :, 2, :, 1)
-        #h22 = view(out, :, 2, :, 2)
         out = zeros(ComplexF64, (2, norb, 2, norb))
         h11 = view(out, 1, :, 1, :)
         h12 = view(out, 1, :, 2, :)
@@ -580,12 +643,14 @@ end
 
 
 """
-    make_greencollector
+    make_greencollector(computer)
 
 Returns a function which has the following signature
 ```
-collector(k, eigenvalues, eigenvectors, ρout, tout)
+collector(k, eigenvalues, eigenvectors, hfbamplitude)
 ```
+which adds to `hfbamplitude` the contributions to ρ and t of the momentum `k`,
+given the eigenvalues and eigenvectors of the Hamiltonian at `k`.
 """
 function make_greencollector(computer::HFBComputer{O}) ::Function where {O}
     fermi = computer.fermi
@@ -633,13 +698,16 @@ end
 
 
 """
-    Check if hint contains ρ
+    make_hfbamplitude(computer, hint)
+
+Create an `HFBAmplitude` from `hint`. The elements of ρ and t which are not in
+`hint` are set to zero.
 """
 function make_hfbamplitude(computer::HFBComputer{O}, hint::HFBAmplitudeHint{O}) ::HFBAmplitude where {O}
     hfbamplitude = HFB.make_hfbamplitude(computer)
     unitcell = computer.unitcell
 
-    for (ρidx, (i, j, r)) in enumerate(computer.ρ_registry)
+    for (ρidx, (_, i, j, r)) in enumerate(computer.ρ_registry)
         iname, icoord = getorbital(unitcell, i)
         jname, jcoord = getorbital(unitcell, j)
         Ri = whichunitcell(unitcell, iname, fract2carte(unitcell, icoord))
@@ -652,7 +720,7 @@ function make_hfbamplitude(computer::HFBComputer{O}, hint::HFBAmplitudeHint{O}) 
         end
     end
 
-    for (tidx, (i, j, r)) in enumerate(computer.t_registry)
+    for (tidx, (_, i, j, r)) in enumerate(computer.t_registry)
         iname, icoord = getorbital(unitcell, i)
         jname, jcoord = getorbital(unitcell, j)
         Ri = whichunitcell(unitcell, iname, fract2carte(unitcell, icoord))
@@ -669,6 +737,11 @@ end
 
 
 """
+    make_hint(computer, hfbamplitude)
+
+Create an `HFBAmplitudeHint` from `hfbamplitude`, i.e. the values of ρ and t
+labeled by the names of the orbitals and the lattice displacement, rather than
+by the index in the registries of `computer`.
 """
 function make_hint(computer::HFBComputer{O}, sol::HFBAmplitude) ::HFBAmplitudeHint{O} where {O}
     ρ = DataStructures.OrderedDict{Tuple{O, O, Vector{Int}}, ComplexF64}()
@@ -681,7 +754,7 @@ function make_hint(computer::HFBComputer{O}, sol::HFBAmplitude) ::HFBAmplitudeHi
         Ri = whichunitcell(uc, iname, fract2carte(uc, icoord))
         Rj = whichunitcell(uc, jname, fract2carte(uc, icoord) + rij)
         @assert(!haskey(ρ, (iname, jname, Rj-Ri)))
-        ρ[iname,jname,Rj-Ri] = sol.ρs[ρidx]
+        ρ[iname,jname,Rj-Ri] = sol.ρ[ρidx]
     end
 
     for (tidx, (_, i, j, rij)) in enumerate(computer.t_registry)
@@ -690,7 +763,7 @@ function make_hint(computer::HFBComputer{O}, sol::HFBAmplitude) ::HFBAmplitudeHi
         Ri = whichunitcell(uc, iname, fract2carte(uc, icoord))
         Rj = whichunitcell(uc, jname, fract2carte(uc, icoord) + rij)
         @assert(!haskey(t, (iname, jname, Rj-Ri)))
-        t[iname,jname,Rj-Ri] = sol.ts[tidx]
+        t[iname,jname,Rj-Ri] = sol.t[tidx]
     end
 
     return HFBAmplitudeHint{O}(ρ, t)
@@ -698,6 +771,8 @@ end
 
 
 """
+    randomize!(computer, hfbamplitude)
+
 Randomize a hfbamplitude
 """
 function randomize!(computer::HFBComputer, sol ::HFBAmplitude)
@@ -707,6 +782,10 @@ end
 
 
 """
+    isvalid(computer, hfbamplitude; tolerance=sqrt(eps(Float64)))
+
+Check that `hfbamplitude` has the sizes required by `computer`, and that the
+diagonal elements of ρ are real.
 """
 function isvalid(computer ::HFBComputer,
                  solution ::HFBAmplitude;
@@ -725,6 +804,10 @@ end
 
 
 """
+    isvalid(computer, hfbfield; tolerance=sqrt(eps(Float64)))
+
+Check that `hfbfield` has the sizes required by `computer`, and that the
+diagonal elements of Γ are real.
 """
 function isvalid(computer ::HFBComputer,
                  solution ::HFBField;

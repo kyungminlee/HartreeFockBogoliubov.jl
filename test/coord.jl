@@ -30,6 +30,27 @@
       @test_throws ArgumentError FractCoord([-1, 1], [0.0, 0.0]; tol=-1)
   end
 
+  @testset "tiny negative" begin
+    # mod(-1E-20, 1) rounds to 1.0, which must not end up as the fractional part
+    fc = FractCoord([-1E-20, 0.5])
+    @test fc.whole == [0, 0]
+    @test fc.fraction == [0.0, 0.5]
+    fc = FractCoord([-1E-20, 0.5]; tol=0.0)
+    @test fc.whole == [0, 0]
+    @test fc.fraction == [0.0, 0.5]
+
+    a = FractCoord([0, 0], [0.3, 0.5])
+    b = FractCoord([0, 0], [nextfloat(0.3), 0.25])
+    d = a - b
+    @test d.whole == [0, 0]
+    @test d.fraction == [0.0, 0.25]
+
+    latticevectors = [1.0 0.0; 0.0 1.0]
+    fc = carte2fract(latticevectors, [-1E-20, 2.5])
+    @test fc.whole == [0, 2]
+    @test fc.fraction == [0.0, 0.5]
+  end
+
   @testset "isapprox" begin
     fractcoord1 = FractCoord([-2, 1], [0.8, 0.5])
     fractcoord2 = FractCoord([-2, 1], [0.8, 0.5 + 1E-10])

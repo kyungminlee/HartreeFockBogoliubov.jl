@@ -50,21 +50,6 @@ function hopping_inplace(uc ::UnitCell{O}, hop::HoppingOffdiagonal{C}) where {O,
 end
 
 
-#=
-function hopping_inplace(uc ::UnitCell{O},
-                         hops ::AbstractVector{Hopping}) where {O}
-    ndim = dimension(uc)
-    norb = numorbital(uc)
-    funcs = [hopping_inplace(uc, hop) for hop in hops]
-
-    function(momentum ::AbstractVector{Float64}, out::AbstractArray{ComplexF64, 2})
-        for func in funcs
-            func(momentum, out)
-        end
-        return out
-    end
-end
-=#
 
 """
     hopping_inplace

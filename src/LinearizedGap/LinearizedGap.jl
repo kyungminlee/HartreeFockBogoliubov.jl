@@ -9,10 +9,31 @@ import ..HFB
 
 export linearizedpairingkernel
 
-""" linearizedpairingkernel
+"""
+    linearizedpairingkernel(solver; tolerance=sqrt(eps(Float64)))
 
-Compute the kernel Γ of the linearized gap equation in the pairing channel
-which is written as Δ = Γ⋅Δ
+Compute the kernel `K` of the linearized gap equation in the pairing channel,
+which is written as `Δ = K⋅Δ`.
+
+`K` is the derivative, at zero mean field (`Γ = 0`, `Δ = 0`), of the
+self-consistency map `Δ → t → Δ` of `solver`: an infinitesimal pairing field `Δ`
+added to the hopping Hamiltonian induces the pairing amplitudes `t = χ⋅Δ`, with
+`χ` the pair susceptibility of the non-interacting bands, and the interaction
+turns them into the pairing field `V⋅t`, so that `K = V⋅χ`.
+The normal state is unstable towards pairing when the largest eigenvalue of `K`
+exceeds one.
+
+# Arguments
+* `solver ::HFBSolver`: defines the Hamiltonian, the momentum grid and the temperature.
+
+# Optional Arguments
+* `tolerance ::Real=sqrt(eps(Float64))`: two band energies with `|E₁ + E₂|` (or a
+  temperature) below this value are treated as zero when evaluating the pair
+  susceptibility `(1 - f(E₁) - f(E₂)) / (E₁ + E₂)`.
+
+# Returns
+A complex matrix of size `(n, n)`, where `n` is the number of pairing fields
+(`length(solver.hfbcomputer.Δ_registry)`), in the order of the `Δ` of an `HFBField`.
 """
 function linearizedpairingkernel(
             solver ::HFB.HFBSolver;
@@ -30,7 +51,7 @@ function linearizedpairingkernel(
     momentumgrid = Lattice.momentumgrid(unitcell, size)
     num_momentum = length(momentumgrid)
 
-    hoppinghamiltonian = HFB.makehoppingmatrix(hfbcomputer)
+    hoppinghamiltonian = HFB.make_hoppingmatrix(hfbcomputer)
 
     # 1. Compute eigenenergies
     # Eigenstates of non-interacting Hamiltonian H0
@@ -74,28 +95,17 @@ function linearizedpairingkernel(
         end
     end
 
-    ##@show hfbcomputer.t_registry
     kernel_pp = zeros(ComplexF64, (num_pairing, num_pairing))
     for (ibond3, (_, i3, j3, rij3, _)) in enumerate(hfbcomputer.Δ_registry)
         for (ibond1, (_, i1, j1, rij1, srcs)) in enumerate(hfbcomputer.Δ_registry)
             for (srcidx, v, neg) in srcs
                 (_, i2, j2, rij2) = hfbcomputer.t_registry[srcidx]
 
-                kernel_element = zeros(ComplexF64)
+                kernel_element = zero(ComplexF64)
                 for (ik, momentum) in enumerate(momentumgrid)
                     phase1 = cis(dot(momentum, -rij2 + rij3))
                     phase2 = cis(dot(momentum, -rij2 - rij3))
                     for n in 1:num_eigen, m in 1:num_eigen
-                        #=
-                        ψ1 = eigenstates_plusk[:, n, ik]
-                        ψ2 = eigenstates_minusk[:, m, ik]
-
-                        lindhard = lindhards[n, m, ik]
-
-                        kernel_element += lindhard * (
-                        ψ1[i2] * ψ2[j2] * conj(ψ1[i3] * ψ2[j3]) * phase1
-                        - ψ1[i2] * ψ2[j2] * conj(ψ1[j3] * ψ2[i3]) * phase2 )
-                        =#
                         lindhard = lindhards[n, m, ik]
                         ψ1i2 = eigenstates_plusk[i2, n, ik]
                         ψ1i3 = eigenstates_plusk[i3, n, ik]
@@ -106,7 +116,8 @@ function linearizedpairingkernel(
                         ψ2j2 = eigenstates_minusk[j2, m, ik]
                         ψ2j3 = eigenstates_minusk[j3, m, ik]
 
-                        kernel_element += lindhard * ψ1i2 * ψ2j2 * ( conj(ψ1i3 * ψ2j3) * phase1 - conj(ψ1j3 * ψ2i3) * phase2 )
+                        # ∂t/∂Δ = - (Lindhard function) × (overlaps)
+                        kernel_element -= lindhard * ψ1i2 * ψ2j2 * ( conj(ψ1i3 * ψ2j3) * phase1 - conj(ψ1j3 * ψ2i3) * phase2 )
                     end
                 end
                 kernel_element /= length(momentumgrid)

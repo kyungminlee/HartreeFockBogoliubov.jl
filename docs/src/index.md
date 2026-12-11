@@ -10,13 +10,12 @@ HartreeFockBogoliubov.jl is a [Julia](https://julialang.org) package for solving
 
 ## Installation
 
-`HartreeFockBogoliubov.jl` is not a registered package. Install it by
+The package is registered in [KyungminLeeRegistry](https://github.com/kyungminlee/KyungminLeeRegistry.jl).
 
-HartreeFockBogoliubov.jl is currently not registered in the [Julia Package Listing](https://pkg.julialang.org). To install, type
-```julia
-add https://github.com/kyungminlee/HartreeFockBogoliubov.jl
+```julia-repl
+pkg> registry add https://github.com/kyungminlee/KyungminLeeRegistry.jl.git
+pkg> add HartreeFockBogoliubov
 ```
-to Julia's package manager.
 
 ## Usage
 

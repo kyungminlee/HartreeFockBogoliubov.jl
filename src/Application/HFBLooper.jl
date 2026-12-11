@@ -15,10 +15,16 @@ import HartreeFockBogoliubov.Generator
 import HartreeFockBogoliubov.HFB
 using HartreeFockBogoliubov.HFB
 
-#function readresult(resultfilepath ::AbstractString)
-#    (base, ext) = splitext(resultfilepath)
-#end
+"""
+    detectresult(outpath)
 
+Look for a result file (`result.json.xz`, and then `result.json`) written by
+[`runloop`](@ref) in the directory `outpath`.
+
+# Returns
+`(batchrun, hfbamplitude, hfbfield)` of the stored result, or `(0, nothing, nothing)`
+if no readable result file is found.
+"""
 function detectresult(outpath ::AbstractString)
     for resultfilename in ["result.json.xz", "result.json",]
         result = nothing
@@ -51,6 +57,37 @@ function detectresult(outpath ::AbstractString)
 end
 
 
+"""
+    runloop(solver; outpath="out", nwarmup=200, nbunch=100, nbatch=500, tolerance=sqrt(eps(Float64)), noise=0, verbose=false, update=simpleupdate, loop=HFB.loop)
+
+Run the selfconsistency loop of `solver` in batches, and write the solution to
+`result.json` in `outpath` after every batch
+(the result of the previous batch is kept as `previous_result.json`).
+If `outpath` already contains a compatible result (see [`detectresult`](@ref)),
+the run continues from it; otherwise it starts from a random solution, which goes
+through `nwarmup` iterations first.
+The run ends when the largest change of the amplitudes `ρ` and `t` over a batch
+is smaller than `tolerance`, or after `nbatch` batches.
+
+# Arguments
+* `solver ::HFBSolver`
+
+# Optional Arguments
+* `outpath ::AbstractString="out"`: directory for the result files. Created if missing.
+* `nwarmup ::Integer=200`: number of warm-up iterations of a fresh run
+* `nbunch ::Integer=100`: number of iterations in a batch
+* `nbatch ::Integer=500`: maximum number of batches
+* `tolerance ::Real=sqrt(eps(Float64))`: convergence criterion
+* `noise ::Real=0`: amplitude of random noise added to a solution read from `outpath`
+* `verbose ::Bool=false`: log the progress
+* `update ::Function=simpleupdate`: update function passed to `loop`
+* `loop ::Function=HFB.loop`: looper, e.g. `HFB.loop` or `HFB.loop_threaded`,
+  called as `loop(solver, hfbfield, run; update=update, callback=callback)`
+
+# Returns
+`(hfbamplitude, hfbfield)` of the last batch, which is the solution written to
+`result.json`.
+"""
 function runloop(solver ::HFBSolver;
                  outpath ::AbstractString="out",
                  nwarmup ::Integer=200,
@@ -70,7 +107,7 @@ function runloop(solver ::HFBSolver;
     elseif nbunch <= 0
         throw(ArgumentError("nbunch must be positive"))
     elseif nbatch <= 0
-        throw(ArgumentError("nbatch must be non-negative"))
+        throw(ArgumentError("nbatch must be positive"))
     end
 
     verbose && @info "Making path $(outpath)"
@@ -126,7 +163,7 @@ function runloop(solver ::HFBSolver;
         (i, n) -> nothing
     end
 
-    if batchrun_offset == 0 #TODO WHY?
+    if batchrun_offset == 0  # no warm-up when resuming a previous run
         verbose && @info "Warming up"
         (current_hfbamplitude, current_hfbfield) = loop(solver, current_hfbfield, nwarmup;
                                                         update=update, callback=callback)
@@ -190,10 +227,11 @@ function runloop(solver ::HFBSolver;
         end
 
         if maxdiff < tolerance
-            return
+            break
         end
 
     end
+    return (current_hfbamplitude, current_hfbfield)
 end
 
 

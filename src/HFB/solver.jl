@@ -21,6 +21,21 @@ end
 
 
 """
+    HFBSolver{O}
+
+Solver of the Hartree-Fock-Bogoliubov selfconsistency equations of a Hamiltonian
+on a uniform momentum grid, at a given temperature.
+
+# Members
+* `hamiltonian ::FullHamiltonian{O}`: the interacting Hamiltonian
+* `size ::Vector{Int}`: number of momentum points along each reciprocal lattice vector
+* `temperature ::Float64`
+* `momentumgrid ::Array{Vector{Float64}}`: momentum points, made by `momentumgrid`
+* `hfbhamiltonian ::HFBHamiltonian{O}`: mean-field decomposition of `hamiltonian`
+* `hfbcomputer ::HFBComputer{O}`: indexed (registry) form of `hfbhamiltonian`
+* `greencollector ::Function`: accumulator of `ρ` and `t`, from [`make_greencollector`](@ref)
+* `eigensolver ::Function`: function which takes a Hermitian matrix and
+  returns `(eigenvalues, eigenvectors)`
 """
 mutable struct HFBSolver{O}
     # Originals
@@ -40,12 +55,24 @@ end
 
 
 """
+    HFBSolver(fullhamiltonian, size, temperature; eigensolver=eigh)
+
+Construct an `HFBSolver` for `fullhamiltonian`.
+
+# Arguments
+* `fullhamiltonian ::FullHamiltonian{O}`
+* `size ::AbstractVector{<:Integer}`: shape of the momentum grid. Its length must
+  match the dimension of the unit cell, and all its elements must be positive.
+* `temperature ::Real`: non-negative temperature
+
+# Optional Arguments
+* `eigensolver ::Function=eigh`: function which takes a Hermitian matrix and
+  returns `(eigenvalues, eigenvectors)`
 """
 function HFBSolver(fullhamiltonian::FullHamiltonian{O},
                    size ::AbstractVector{<:Integer},
                    temperature ::Real;
-                   eigensolver::Function=eigh,
-                   tol ::Real=eps(Float64)) ::HFBSolver{O} where {O}
+                   eigensolver::Function=eigh) ::HFBSolver{O} where {O}
     dim = dimension(fullhamiltonian.unitcell)
     if length(size) != dim
         throw(ArgumentError("dimension and size do not match: size=$(size)"))
@@ -66,6 +93,10 @@ end
 
 
 """
+    next_hfbamplitude!(next_hfbamplitude, solver, hfbfield)
+
+Compute the HFB amplitudes `ρ` and `t` of the mean-field Hamiltonian defined by
+`hfbfield`, and store them in `next_hfbamplitude`.
 """
 function next_hfbamplitude!(next_hfbamplitude ::HFBAmplitude,
                             solver ::HFBSolver,
@@ -76,7 +107,6 @@ function next_hfbamplitude!(next_hfbamplitude ::HFBAmplitude,
     for momentum in solver.momentumgrid
         hk = ham(momentum)
         (eivals, eivecs) = solver.eigensolver(hk)
-        #(eivals, eivecs) = (LinearAlgebra.eigen(LinearAlgebra.Hermitian(hk))...,)
         solver.greencollector(momentum, eivals, eivecs, next_hfbamplitude)
     end
     next_hfbamplitude.ρ /= length(solver.momentumgrid)
@@ -86,6 +116,10 @@ end
 
 
 """
+    next_hfbamplitude(solver, hfbfield)
+
+Return the HFB amplitudes `ρ` and `t` of the mean-field Hamiltonian defined by
+`hfbfield`.
 """
 function next_hfbamplitude(solver ::HFBSolver,
                            hfbfield ::HFBField) ::HFBAmplitude
@@ -93,7 +127,6 @@ function next_hfbamplitude(solver ::HFBSolver,
     ham = make_hamiltonian(solver.hfbcomputer, hfbfield)
     for momentum in solver.momentumgrid
         hk = ham(momentum)
-        #(eivals, eivecs) = (LinearAlgebra.eigen(LinearAlgebra.Hermitian(hk))...,)
         (eivals, eivecs) = solver.eigensolver(hk)
         solver.greencollector(momentum, eivals, eivecs, next_hfbamplitude)
     end
@@ -104,6 +137,10 @@ end
 
 
 """
+    next_hfbamplitude(solver, hfbamplitude)
+
+Return the HFB amplitudes of the mean-field Hamiltonian whose fields `Γ` and `Δ`
+are produced by `hfbamplitude`.
 """
 function next_hfbamplitude(solver ::HFBSolver,
                            hfbamplitude ::HFBAmplitude) ::HFBAmplitude
@@ -113,13 +150,17 @@ end
 
 
 """
+    next_hfbfield(solver, hfbfield)
+
+Perform one step of the selfconsistency iteration: compute the HFB amplitudes of
+the mean-field Hamiltonian defined by `hfbfield`, and return the mean field `Γ`
+and `Δ` that they generate.
 """
 function next_hfbfield(solver ::HFBSolver, hfbfield ::HFBField) ::HFBField
     nsf = make_hfbamplitude(solver.hfbcomputer)
     ham = make_hamiltonian(solver.hfbcomputer, hfbfield)
     for momentum in solver.momentumgrid
         hk = ham(momentum)
-        #(eivals, eivecs) = (LinearAlgebra.eigen(LinearAlgebra.Hermitian(hk))...,)
         (eivals, eivecs) = solver.eigensolver(hk)
         solver.greencollector(momentum, eivals, eivecs, nsf)
     end
@@ -159,6 +200,9 @@ end
 
 
 """
+    next_hfbamplitude_threaded(solver, hfbfield)
+
+Same as [`next_hfbamplitude`](@ref), with the momentum sum done in parallel.
 """
 function next_hfbamplitude_threaded(solver ::HFBSolver,
                                    hfbfield ::HFBField) ::HFBAmplitude
@@ -180,6 +224,9 @@ end
 
 
 """
+    next_hfbamplitude_threaded!(next_hfbamplitude, solver, hfbfield)
+
+Same as [`next_hfbamplitude!`](@ref), with the momentum sum done in parallel.
 """
 function next_hfbamplitude_threaded!(next_hfbamplitude ::HFBAmplitude,
                                      solver ::HFBSolver,
@@ -201,6 +248,12 @@ function next_hfbamplitude_threaded!(next_hfbamplitude ::HFBAmplitude,
 end
 
 
+"""
+    simpleupdate(sol, newsol)
+
+Overwrite the mean field `sol` with `newsol` (i.e. update without mixing), and
+return `sol`. This is the default `update` of [`loop`](@ref).
+"""
 function simpleupdate(sol::HFBField, newsol ::HFBField) ::HFBField
     # Tested anyway by the assignment
     sol.Γ[:] = newsol.Γ[:]
@@ -213,73 +266,124 @@ end
 _noop(x...) = nothing
 
 
-"""
-    loop
+# Largest absolute change of the mean field, from the saved (Γ, Δ) to `hfbfield`
+function _maxchange(previous_Γ ::AbstractVector, previous_Δ ::AbstractVector, hfbfield ::HFBField)
+    change = 0.0
+    for (x, y) in zip(previous_Γ, hfbfield.Γ)
+        change = max(change, abs(y - x))
+    end
+    for (x, y) in zip(previous_Δ, hfbfield.Δ)
+        change = max(change, abs(y - x))
+    end
+    return change
+end
 
-Perform selfconsistency loop a number of times with the given precondition and given update functions.
 
-# Arguments
-* `solver ::HFBSolver{T}`
-* `hfbfield ::HFBField`: starting mean field, updated in place
-* `run::Integer`
-
-# Optional Arguments
-* `update::Function=simpleupdate`
-* `precondition::Function=identity`: on target field
-* `callback::Function=_noop`: Function called after every update as
-`callback(i, run)`
-"""
-function loop(solver ::HFBSolver,
-              hfbfield ::HFBField,
-              run::Integer;
-              update::Function=simpleupdate,
-              precondition::Function=identity,
-              callback::Function=_noop)
+function _loop(next! ::Function,
+               solver ::HFBSolver,
+               hfbfield ::HFBField,
+               run ::Integer,
+               update ::Function,
+               precondition ::Function,
+               callback ::Function,
+               tolerance ::Real)
+    if tolerance < 0
+        throw(ArgumentError("tolerance must be non-negative"))
+    end
     hfbamplitude = make_hfbamplitude(solver)
     new_hfbfield = make_hfbfield(solver)
+    previous_Γ = copy(hfbfield.Γ)
+    previous_Δ = copy(hfbfield.Δ)
     for i in 1:run
         precondition(hfbfield)
-        next_hfbamplitude!(hfbamplitude, solver, hfbfield)
+        copyto!(previous_Γ, hfbfield.Γ)
+        copyto!(previous_Δ, hfbfield.Δ)
+        next!(hfbamplitude, solver, hfbfield)
         compute_hfbfield!(new_hfbfield, solver.hfbcomputer, hfbamplitude)
         update(hfbfield, new_hfbfield)
-        callback(i, run)
+        change = _maxchange(previous_Γ, previous_Δ, hfbfield)
+        if applicable(callback, i, run, change)
+            callback(i, run, change)
+        else
+            callback(i, run)
+        end
+        if tolerance > 0 && change <= tolerance
+            break
+        end
     end
     (hfbamplitude, hfbfield)
 end
 
 
 """
-    loop_threaded
+    loop(solver, hfbfield, run; update=simpleupdate, precondition=identity, callback=_noop, tolerance=0)
+
+Perform selfconsistency loop a number of times with the given precondition and given update functions.
+
+In every iteration, the change of the mean field is measured as the largest
+absolute difference of the elements of `Γ` and `Δ` of `hfbfield` before and after
+`update`. If `tolerance` is positive, the loop stops as soon as the change is not
+larger than `tolerance`. With the default `tolerance=0`, exactly `run` iterations
+are performed.
+
+# Arguments
+* `solver ::HFBSolver{T}`
+* `hfbfield ::HFBField`: starting mean field, updated in place
+* `run::Integer`: (maximum) number of iterations
+
+# Optional Arguments
+* `update::Function=simpleupdate`
+* `precondition::Function=identity`: on target field
+* `callback::Function=_noop`: Function called after every update as
+  `callback(i, run, change)` if it accepts three arguments, and as `callback(i, run)`
+  otherwise. Here `i` is the iteration number and `change` is the change of the
+  mean field in that iteration. The callback is also called for the iteration at
+  which the loop stops, so the last `i` and `change` tell when and whether the
+  loop has converged.
+* `tolerance::Real=0`: stop when the change of the mean field is `tolerance` or less.
+
+# Returns
+`(hfbamplitude, hfbfield)`, where `hfbamplitude` is the amplitude computed in
+the last iteration, and `hfbfield` is the (updated) input field.
+"""
+function loop(solver ::HFBSolver,
+              hfbfield ::HFBField,
+              run::Integer;
+              update::Function=simpleupdate,
+              precondition::Function=identity,
+              callback::Function=_noop,
+              tolerance::Real=0)
+    return _loop(next_hfbamplitude!, solver, hfbfield, run,
+                 update, precondition, callback, tolerance)
+end
+
+
+"""
+    loop_threaded(solver, hfbfield, run; update=simpleupdate, precondition=identity, callback=_noop, tolerance=0)
 
 Same as [`loop`](@ref), with the momentum sum of every iteration done in parallel.
 
 # Arguments
 * `solver ::HFBSolver{T}`
 * `hfbfield ::HFBField`: starting mean field, updated in place
-* `run::Integer`
+* `run::Integer`: (maximum) number of iterations
 
 # Optional Arguments
 * `update::Function=simpleupdate`
 * `precondition::Function=identity`
 * `callback::Function=_noop`: Function called after every update as
-`callback(i, run)`
+  `callback(i, run, change)` or `callback(i, run)`. See [`loop`](@ref).
+* `tolerance::Real=0`: stop when the change of the mean field is `tolerance` or less.
 """
 function loop_threaded(solver ::HFBSolver,
                        hfbfield ::HFBField,
                        run ::Integer;
                        update::Function=simpleupdate,
                        precondition::Function=identity,
-                       callback::Function=_noop)
-    hfbamplitude = make_hfbamplitude(solver)
-    new_hfbfield = make_hfbfield(solver)
-    for i in 1:run
-        precondition(hfbfield)
-        next_hfbamplitude_threaded!(hfbamplitude, solver, hfbfield)
-        compute_hfbfield!(new_hfbfield, solver.hfbcomputer, hfbamplitude)
-        update(hfbfield, new_hfbfield)
-        callback(i, run)
-    end
-    (hfbamplitude, hfbfield)
+                       callback::Function=_noop,
+                       tolerance::Real=0)
+    return _loop(next_hfbamplitude_threaded!, solver, hfbfield, run,
+                 update, precondition, callback, tolerance)
 end
 
 

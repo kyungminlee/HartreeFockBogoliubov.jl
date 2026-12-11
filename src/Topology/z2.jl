@@ -2,12 +2,15 @@ import DataStructures: OrderedDict
 using LinearAlgebra
 using HartreeFockBogoliubov.Symmetry
 
-export z2index, z2invariant
+export z2index
 
 """
-z2index
+    z2index(uc, hops, timereversal, n1, n2, selectpairs; rtol, atol)
 
-Compute Z₂ index of time-reversal-invariant Hamiltonian.
+Compute Z₂ index of time-reversal-invariant Hamiltonian on a two-dimensional
+unitcell, using a grid of `2 n1 × 2 n2` momentum points.
+`selectpairs` lists the Kramers pairs of bands to include: pair `p` consists
+of the bands `2p-1` and `2p`.
 
 # Arguments
 * `uc::UnitCell{O}`
@@ -18,10 +21,12 @@ Compute Z₂ index of time-reversal-invariant Hamiltonian.
 * `selectpairs::AbstractVector{<:Integer}`
 
 # Optional Arguments
-* `tol ::Real = sqrt(eps(Float64))`
+* `rtol ::Real = sqrt(eps(Float64))`
+* `atol ::Real = sqrt(eps(Float64))`
 
 # Returns
-(The Z2 index,  max| Hₖ - T⁻¹HₖT | for k in TRIMs)
+(The Z2 index,  max| Hₖ - T⁻¹HₖT | for k in TRIMs).
+If the Hamiltonian is not time reversal symmetric within `atol`, the index is `NaN`.
 """
 function z2index(uc::UnitCell{O},
                  hops::AbstractVector{Hopping},
@@ -148,12 +153,12 @@ function z2index(uc::UnitCell{O},
                 (t,_) = igrid[[i1,0]]
                 t == :TRIZERO || t == :POSZERO || t == :NEGZERO
             end,
-            "$t has the wrong type"
+            "grid point has the wrong type"
             )
 
-    ψ1 = eigenvectorgrid[[i1 ,0]]
-    ψ2 = eigenvectorgrid[[i1p,0]]
-    A += angle(det(ψ1' * ψ2))
+        ψ1 = eigenvectorgrid[[i1 ,0]]
+        ψ2 = eigenvectorgrid[[i1p,0]]
+        A += angle(det(ψ1' * ψ2))
     end
 
     for i1 in 0:(2*n1-1)
@@ -161,7 +166,7 @@ function z2index(uc::UnitCell{O},
                 (t,_) = igrid[[i1,n2]]
                 t == :TRIHALF || t == :POSHALF || t == :NEGHALF
             end,
-            "$t has the wrong type"
+            "grid point has the wrong type"
             )
         i1p = mod(i1 + 1, 2*n1)
         ψ1 = eigenvectorgrid[[i1 ,n2]]
@@ -174,28 +179,8 @@ function z2index(uc::UnitCell{O},
         @warn "$z2indexreal is not close to integer"
     end
 
-    @info "A/2π = $(A/2π)"
-    @info "F/2π = $(F/2π)"
+    @debug "A/2π = $(A/2π)"
+    @debug "F/2π = $(F/2π)"
 
-
-    return ( mod(round(z2indexreal, precision(z2indexreal) ÷ 2, 2), 2), maxDiffTimeReversal )
-    #return mod(z2indexint, 2)
+    return ( mod(round(z2indexreal; digits=precision(z2indexreal) ÷ 2, base=2), 2), maxDiffTimeReversal )
 end
-
-#=
-function z2invariant(uc::UnitCell{O},
-hops::AbstractVector{Hopping},
-n1::Integer,
-n2::Integer,
-selectband::AbstractVector{<:Integer}) where {O}
-@assert(n1 > 0 && n1 % 2 == 0, "n1 should be a positive even number")
-@assert(n2 > 0 && n2 % 2 == 0, "n2 should be a positive even number")
-
-@assert(length(selectband) % 2 == 0, "selectband should account for time reversal")
-
-squareuc = squarify(uc)
-igrid = triindexgrid(n1, n2)
-eg
-
-end
-=#

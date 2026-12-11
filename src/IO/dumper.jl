@@ -3,12 +3,24 @@ export mydump
 
 using Printf
 
+"""
+    mydump(io, x)
+
+Write `x` to `io` as text. Integers are written in decimal, floating point
+numbers with 18 digits after the decimal point, complex numbers as
+`{ real: ..., imag: ...}`, vectors and tuples as bracketed lists, strings and
+symbols verbatim, and a `UnitCell` as a block that lists its dimension, lattice
+vectors, orbital type, and orbitals.
+
+# Arguments
+* `io ::IO`: output stream
+* `x`: value to write
+"""
 function mydump(io::IO, x::Integer)
     @printf(io, "%d", x)
 end
 
 function mydump(io::IO, x::AbstractFloat)
-    #@printf(io, "%a", x)
     @printf(io, "%.18e", x)
 end
 
@@ -47,22 +59,12 @@ function mydump(io ::IO, x::Symbol)
     print(io, string(x))
 end
 
-function mydump(io::IO, x::UnitCell{T}) where T
+function mydump(io::IO, uc::UnitCell{T}) where T
     FMT(x...) = begin
         foreach(z -> mydump(io, z), x)
         println(io)
     end
     dim = dimension(uc)
-    #=
-    Dict( "Dimension" => dim,
-    "LatticeVectors" => [uc.latticevectors[:, i] for i in 1:dim],
-    "OrbitalType" => string(T),
-    "Orbitals" => [
-    Dict("Index" => idx, "Name" => name, "Coord" => )
-    ]
-
-    )
-    =#
 
     FMT(    "\"UnitCell\": {")
     FMT(    "  \"Dimension\": $(dim),")
@@ -81,6 +83,27 @@ function mydump(io::IO, x::UnitCell{T}) where T
 end
 
 
+"""
+    dumpall(io, unitcell)
+    dumpall(io, solver)
+    dumpall(io, hamspec, solver, currentsolution, previoussolution)
+
+Write a YAML-like text dump to `io`.
+
+With a `UnitCell`, write its dimension, lattice vectors, orbital type, and
+orbitals. With an `HFBSolver`, write the registries of ρ, t, Γ, and Δ of its
+`HFBComputer`, and its momentum grid. With a `FullHamiltonian`, an `HFBSolver`,
+and two `HFBAmplitude`s, write the unit cell, the solver, and then the ρ and t
+of both amplitudes.
+
+# Arguments
+* `io ::IO`: output stream
+* `unitcell ::UnitCell`
+* `solver ::HFB.HFBSolver`
+* `hamspec ::Spec.FullHamiltonian`
+* `currentsolution ::HFB.HFBAmplitude`
+* `previoussolution ::HFB.HFBAmplitude`
+"""
 function dumpall(io::IO, uc::UnitCell{T}) where T
     FMT(x...) = begin
         foreach(z -> mydump(io, z), x)
@@ -186,16 +209,6 @@ function dumpall(io::IO,
     for t in currentsolution.t
         FMT(  "    - ", t)
     end
-    #=
-    FMT(    "  Gamma:")
-    for Γ in currentsolution.Γ
-        FMT(  "    - ", Γ)
-    end
-    FMT(    "  Delta:")
-    for Δ in currentsolution.Δ
-        FMT(  "    - ", Δ)
-    end
-    =#
 
     FMT(    "PreviousSolution:")
     FMT(    "  rho:")
@@ -206,14 +219,4 @@ function dumpall(io::IO,
     for t in previoussolution.t
         FMT(  "    - ", t)
     end
-    #=
-    FMT(    "  Gamma:")
-    for Γ in previoussolution.Γ
-        FMT(  "    - ", Γ)
-    end
-    FMT(    "  Delta:")
-    for Δ in previoussolution.Δ
-        FMT(  "    - ", Δ)
-    end
-    =#
 end

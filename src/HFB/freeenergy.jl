@@ -1,8 +1,8 @@
-#export hfbfreeenergy
 export hfbgrandpotential
 export hfbfreeenergy
 
 raw"""
+    hfbfreeenergy_naive(solver, hfbfield)
 
 Compute Ω = E - T S
 where
@@ -14,8 +14,7 @@ S = - \sum_{i} f_i \log f_i
 ```
 Here i runs through all nambu indices.
 
-**Should not be used**, since (Γ, Δ) and (ρ, t) are not self-consistent
-
+**Should not be used**, since (Γ, Δ) and (ρ, t) are not self-consistent.
 """
 function hfbfreeenergy_naive(solver::HFBSolver{O},
                              tf::HFBField) where {O}
@@ -67,10 +66,33 @@ function hfbfreeenergy_naive(solver::HFBSolver{O},
 end
 
 
+"""
+    hfbfreeenergy(solver, hfbfield; update=simpleupdate)
+    hfbfreeenergy(solver, hfbfield, newhfbfield)
+
+Compute the energy, entropy, and grand potential of the thermal state of the
+Bogoliubov-de Gennes Hamiltonian built from `hfbfield`, with the interaction
+energy evaluated using the mean fields `newhfbfield`.
+
+In the two-argument form, `newhfbfield` is obtained from `hfbfield` by one
+self-consistency step: the amplitudes of the thermal state are turned into
+mean fields, which are merged into a copy of `hfbfield` by
+`update(field, newfield)`.
+
+Returns `(E, S, Ω)`: the total energy and entropy summed over the momentum
+grid, and the grand potential `(E - T S)` per unit cell.
+
+# Arguments
+* `solver ::HFBSolver`
+* `hfbfield ::HFBField`: fields which define the state
+* `newhfbfield ::HFBField`: fields used for the interaction energy
+
+# Optional Arguments
+* `update ::Function=simpleupdate`: in-place update `update(field, newfield)`
+"""
 function hfbfreeenergy(solver::HFBSolver,
                        hfbfield::HFBField;
                        update::Function=simpleupdate)
-    fermi = solver.hfbcomputer.fermi
     newhfbfield = let
         newhfbamplitude = next_hfbamplitude(solver, hfbfield)
         newhfbfield = deepcopy(hfbfield)

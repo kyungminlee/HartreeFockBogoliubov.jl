@@ -23,7 +23,9 @@ struct HoppingDiagonal{R<:Real}
 end
 
 """
+    HoppingDiagonal(v, i, Ri)
 
+Construct a `HoppingDiagonal{R}` where `R` is the type of the amplitude `v`.
 """
 function HoppingDiagonal(v::R,
                          i::Integer,
@@ -117,7 +119,6 @@ struct InteractionDiagonal{R<:Real}
         if (i, Ri) > (j, Rj)
             (i,j) = (j,i)
             (Ri, Rj) = (Rj, Ri)
-            #v = conj(v)
         end
         return new{R}(v, i, j, Ri, Rj)
     end

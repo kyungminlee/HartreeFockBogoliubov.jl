@@ -14,11 +14,11 @@ function make_hubbard(μ::Real, t::Real, U::Real, V::Real)
         addhopping!(ham, hoppingbycarte(unitcell, -t, sp, sp, [0.0, 0.0], [1.0, 0.0]))
         addhopping!(ham, hoppingbycarte(unitcell, -t, sp, sp, [0.0, 0.0], [0.0, 1.0]))
     end
-    iszero(U) || Spec.addinteraction!(ham, interactionbycarte(unitcell, U, :UP, :DN, [0.0, 0.0], [0.0, 0.0]))
+    iszero(U) || addinteraction!(ham, interactionbycarte(unitcell, U, :UP, :DN, [0.0, 0.0], [0.0, 0.0]))
     if !iszero(V)
         for sp1 in [:UP, :DN], sp2 in [:UP, :DN]
-            Spec.addinteraction!(ham, interactionbycarte(unitcell, V, sp1, sp2, [0.0, 0.0], [1.0, 0.0]))
-            Spec.addinteraction!(ham, interactionbycarte(unitcell, V, sp1, sp2, [0.0, 0.0], [0.0, 1.0]))
+            addinteraction!(ham, interactionbycarte(unitcell, V, sp1, sp2, [0.0, 0.0], [1.0, 0.0]))
+            addinteraction!(ham, interactionbycarte(unitcell, V, sp1, sp2, [0.0, 0.0], [0.0, 1.0]))
         end
     end
     return ham
@@ -224,5 +224,108 @@ end
         @test isapprox(chernnumber(c, hops, 12, 12, [1, 2]), 0; atol=1e-8)
         (c3, hops3) = qwz(3.0)
         @test isapprox(chernnumber(c3, hops3, 12, 12, [1]), 0; atol=1e-8)
+    end
+
+    @testset "loop tolerance" begin
+        (t, U, n) = (1.0, -4.0, 6)
+        solver = HFBSolver(make_hubbard(U/2, t, U, 0.0), [n, n], 0.0)
+        # a fixed starting point: the streams of the random number generators
+        # depend on the version of Julia, and some starting points end up in a
+        # cycle of period two instead of a fixed point
+        startamp = make_hfbamplitude(solver)
+        @test length(startamp.ρ) == 3
+        @test length(startamp.t) == 1
+        startamp.ρ[:] = [0.6, 0.3, 0.1 + 0.05im]
+        startamp.t[:] = [0.2 + 0.1im]
+        start = make_hfbfield(solver, startamp)
+
+        for looper in [loop, loop_threaded]
+            # tolerance = 0 (default): all the iterations, and the change of every one is reported
+            field0 = deepcopy(start)
+            history0 = Tuple{Int, Int, Float64}[]
+            looper(solver, field0, 40; callback=(i, run, change) -> push!(history0, (i, run, change)))
+            @test [i for (i, run, change) in history0] == 1:40
+            @test all(run == 40 for (i, run, change) in history0)
+            @test all(change >= 0 for (i, run, change) in history0)
+
+            # the reported change is the largest absolute change of the field
+            field1 = deepcopy(start)
+            previous = deepcopy(field1)
+            changes = Float64[]
+            looper(solver, field1, 1; callback=(i, run, change) -> push!(changes, change))
+            @test changes ≈ [max(maximum(abs, field1.Γ - previous.Γ), maximum(abs, field1.Δ - previous.Δ))]
+
+            # tolerance > 0: stops at the first iteration whose change is small enough
+            tolerance = 1E-6
+            field = deepcopy(start)
+            history = Tuple{Int, Float64}[]
+            (amp, out) = looper(solver, field, 1000; tolerance=tolerance,
+                                callback=(i, run, change) -> push!(history, (i, change)))
+            @test out === field
+            nstep = length(history)
+            @test 1 < nstep < 1000
+            @test [i for (i, change) in history] == 1:nstep
+            @test history[end][2] <= tolerance
+            @test all(change > tolerance for (i, change) in history[1:end-1])
+            @test [change for (i, change) in history[1:min(nstep, 40)]] ≈ [change for (i, run, change) in history0[1:min(nstep, 40)]]
+            next = next_hfbfield(solver, field)
+            @test isapprox(next.Γ, field.Γ; atol=10 * tolerance)
+            @test isapprox(next.Δ, field.Δ; atol=10 * tolerance)
+
+            # two-argument callbacks keep working, and see the early stop
+            field2 = deepcopy(start)
+            calls = Int[]
+            looper(solver, field2, 1000; tolerance=tolerance, callback=(i, run) -> push!(calls, i))
+            @test calls == 1:nstep
+            @test field2.Δ ≈ field.Δ
+
+            @test_throws ArgumentError looper(solver, deepcopy(start), 10; tolerance=-1E-6)
+        end
+    end
+
+    @testset "amplitude constructors and hint" begin
+        solver = HFBSolver(make_hubbard(0.3, 1.0, -4.0, -1.5), [4, 4], 0.1)
+        computer = solver.hfbcomputer
+        @test length(computer.ρ_registry) > 2
+        @test length(computer.t_registry) > 1
+
+        # elementwise constructor: called with (idx, i, j, r) of the registries
+        amp = make_hfbamplitude(computer,
+                                (idx, i, j, r) -> (idx + 0.5im) * (i + j) + sum(r),
+                                (idx, i, j, r) -> (idx - 0.25im) * (i - j) + sum(r))
+        @test length(amp.ρ) == length(computer.ρ_registry)
+        @test length(amp.t) == length(computer.t_registry)
+        for (idx, (isdiag, i, j, r)) in enumerate(computer.ρ_registry)
+            v = (idx + 0.5im) * (i + j) + sum(r)
+            @test amp.ρ[idx] == (isdiag ? real(v) : v)
+        end
+        for (idx, (isdiag, i, j, r)) in enumerate(computer.t_registry)
+            @test amp.t[idx] == (idx - 0.25im) * (i - j) + sum(r)
+        end
+        @test isvalid(solver, amp)
+
+        # hint: labeled by orbital names and lattice displacement, and back
+        hint = make_hint(solver, amp)
+        @test hint isa HFBAmplitudeHint{Symbol}
+        @test length(hint.ρ) == length(amp.ρ)
+        @test length(hint.t) == length(amp.t)
+        @test collect(values(hint.ρ)) == amp.ρ
+        @test collect(values(hint.t)) == amp.t
+        @test hint.ρ[(:UP, :UP, [0, 0])] == amp.ρ[1]
+        for ((iname, jname, R), (isdiag, i, j, r)) in zip(keys(hint.t), computer.t_registry)
+            @test iname == getorbitalname(solver.hamiltonian.unitcell, i)
+            @test jname == getorbitalname(solver.hamiltonian.unitcell, j)
+            @test R == round.(Int, r)   # both orbitals at the origin of a unit square cell
+        end
+        amp2 = make_hfbamplitude(solver, hint)
+        @test amp2.ρ == amp.ρ
+        @test amp2.t == amp.t
+
+        # entries missing in the hint are zero
+        key = first(keys(hint.t))
+        delete!(hint.t, key)
+        amp3 = make_hfbamplitude(solver, hint)
+        @test amp3.t[1] == 0
+        @test amp3.t[2:end] == amp.t[2:end]
     end
 end

@@ -57,7 +57,7 @@ end
 
 
 """
-    UnitCell
+    make_unitcell(latticeconstant; OrbitalType=Any, tol=sqrt(eps(Float64)))
 
 Construct a one-dimensional lattice.
 
@@ -77,7 +77,7 @@ end
 
 
 """
-    UnitCell
+    make_unitcell(latticevectors; OrbitalType=Any, tol=sqrt(eps(Float64)))
 
 Construct an n-dimensional lattice.
 
@@ -321,15 +321,8 @@ function carte2fract(unitcell ::UnitCell,
         throw(ArgumentError("unitcell and cartecoord must have the same dimension"))
     end
     fc = transpose(unitcell.reducedreciprocallatticevectors) * cc
-    w = Int[fld(x, 1.0) for x in fc]
-    f = Float64[mod(x, 1.0) for x in fc]
-    for i in length(w)
-        if f[i] + tol >= 1.0
-            w[i] += 1
-            f[i] = 0.0
-        end
-    end
-    return FractCoord(w, f)
+    (w, f) = _wholefraction(fc)
+    return FractCoord(w, f; tol=tol)
 end
 
 

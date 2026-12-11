@@ -1,7 +1,7 @@
 export fermidirac
 
 """
-    fermidirac
+    fermidirac(temperature; ttol, etol)
 
 Return the Fermi-Dirac distribution function for the given temperature.
 For energy whose absolute value is less than `etol`, return 0.5.
@@ -36,7 +36,7 @@ end
 
 
 """
-fermidirac
+    fermidirac(temperature::Integer; ttol, etol)
 
 Return the Fermi-Dirac distribution function for the given temperature.
 For energy whose absolute value is less than `etol`, return 0.5.

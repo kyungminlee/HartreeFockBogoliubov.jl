@@ -3,6 +3,20 @@ export addinteraction!
 
 
 """
+    HoppingMeanField{C<:Number}
+
+Contribution of an interaction to the particle-hole (Hartree-Fock) channel:
+the mean field ``Γ_{ij}(R_{ij})`` (`target`) receives `amplitude` times the
+expectation value ``ρ_{kl}(R_{kl})`` (`source`).
+
+The three-argument constructor brings both index pairs to canonical order
+(`i <= j`, `k <= l`), flipping the displacements and conjugating as needed.
+
+# Fields
+* `amplitude ::C`: interaction strength
+* `target ::Tuple{Int, Int, Vector{Int}}`: `(i, j, Rij)` of the mean field Γ
+* `source ::Tuple{Int, Int, Vector{Int}}`: `(k, l, Rkl)` of the expectation value ρ
+* `star ::Bool`: whether the source enters complex conjugated
 """
 struct HoppingMeanField{C<:Number}
     amplitude ::C
@@ -48,6 +62,21 @@ end
 
 
 """
+    PairingMeanField{C<:Number}
+
+Contribution of an interaction to the particle-particle (Bogoliubov) channel:
+the mean field ``Δ_{ij}(R_{ij})`` (`target`) receives `amplitude` times the
+pairing expectation value ``t_{kl}(R_{kl})`` (`source`).
+
+The three-argument constructor brings both index pairs to canonical order
+(`i <= j`, `k <= l`), flipping the displacements and the sign of `amplitude`
+as needed.
+
+# Fields
+* `amplitude ::C`: interaction strength
+* `target ::Tuple{Int, Int, Vector{Int}}`: `(i, j, Rij)` of the mean field Δ
+* `source ::Tuple{Int, Int, Vector{Int}}`: `(k, l, Rkl)` of the expectation value t
+* `negate ::Bool`: whether the source enters with an additional minus sign
 """
 struct PairingMeanField{C<:Number}
     amplitude ::C
@@ -81,20 +110,37 @@ function PairingMeanField(
         (i,j) = (j,i)
         Rij = -Rij
         amplitude = -amplitude
-        #TODO HERE!!! flip amplitude or not flip amplitude
-        #negate = !negate
     end
     if k > l
         (k,l) = (l,k)
         Rkl = -Rkl
         amplitude = -amplitude
-        #negate = !negate
     end
     PairingMeanField{C}(amplitude, (i,j,Rij), (k,l,Rkl), negate)
 end
 
 
 """
+    HFBHamiltonian{O}
+
+Hamiltonian with its interactions decomposed into the Hartree-Fock-Bogoliubov
+mean-field channels.
+
+    HFBHamiltonian(fullhamiltonian::FullHamiltonian)
+    HFBHamiltonian(unitcell, hoppings_diagonal, hoppings_offdiagonal,
+                   particle_hole_interactions, particle_particle_interactions,
+                   pairings=Pairing[])
+
+Construct from a `Spec.FullHamiltonian`, decomposing each of its interactions
+with [`addinteraction!`](@ref), or from the individual fields.
+
+# Fields
+* `unitcell ::UnitCell{O}`
+* `hoppings_diagonal ::Vector{HoppingDiagonal}`
+* `hoppings_offdiagonal ::Vector{HoppingOffdiagonal}`
+* `particle_hole_interactions ::Vector{HoppingMeanField}`
+* `particle_particle_interactions ::Vector{PairingMeanField}`
+* `pairings ::Vector{Pairing}`: fixed (externally imposed) pairing terms
 """
 mutable struct HFBHamiltonian{O}
     unitcell ::UnitCell{O}
@@ -120,8 +166,6 @@ function HFBHamiltonian{O}(unitcell ::UnitCell{O},
 end
 
 
-"""
-"""
 function HFBHamiltonian(
             unitcell ::UnitCell{O},
             hoppings_diagonal ::AbstractVector{HoppingDiagonal},
@@ -139,8 +183,6 @@ function HFBHamiltonian(
 end
 
 
-"""
-"""
 function HFBHamiltonian(fullhamiltonian ::FullHamiltonian{O}) where {O}
     unitcell = fullhamiltonian.unitcell
     hoppings_diagonal = fullhamiltonian.hoppings_diagonal
@@ -157,9 +199,11 @@ end
 
 
 """
-    addinteraction!
+    addinteraction!(model::HFBHamiltonian, interaction)
 
-Add diagonal interaction
+Decompose `interaction` (an `InteractionDiagonal` or `InteractionOffdiagonal`)
+into its Hartree, Fock, and Bogoliubov channels and append the resulting
+`HoppingMeanField`s and `PairingMeanField`s to `model`.
 """
 function addinteraction!(model ::HFBHamiltonian{O},
                          specint ::InteractionDiagonal{R}) where {O,R<:Real}
@@ -179,9 +223,6 @@ function addinteraction!(model ::HFBHamiltonian{O},
 end
 
 
-"""
-Add offdiagonal interaction
-"""
 function addinteraction!(model ::HFBHamiltonian{O},
                          specint ::InteractionOffdiagonal{C}) where {O,C<:Number}
     v = specint.amplitude

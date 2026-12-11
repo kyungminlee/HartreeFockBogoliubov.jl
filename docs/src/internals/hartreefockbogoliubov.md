@@ -1,17 +1,5 @@
 # Internals
 
-## Lattice
-
-```@autodocs
-Modules = [HartreeFockBogoliubov.Lattice]
-```
-
-## Spec
-
-```@autodocs
-Modules = [HartreeFockBogoliubov.Spec]
-```
-
 ## Generator
 
 ```@autodocs
@@ -24,14 +12,38 @@ Modules = [HartreeFockBogoliubov.Generator]
 Modules = [HartreeFockBogoliubov.Topology]
 ```
 
-## HFB
-
-```@autodocs
-Modules = [HartreeFockBogoliubov.HFB]
-```
-
 ## LinearizedGap
 
 ```@autodocs
 Modules = [HartreeFockBogoliubov.LinearizedGap]
+```
+
+## Util
+
+```@autodocs
+Modules = [HartreeFockBogoliubov.Util]
+```
+
+## Symmetry
+
+```@autodocs
+Modules = [HartreeFockBogoliubov.Symmetry]
+```
+
+## Dictify
+
+```@autodocs
+Modules = [HartreeFockBogoliubov.Dictify]
+```
+
+## HFBLooper
+
+```@autodocs
+Modules = [HartreeFockBogoliubov.HFBLooper]
+```
+
+## HartreeFockBogoliubov
+
+```@autodocs
+Modules = [HartreeFockBogoliubov]
 ```

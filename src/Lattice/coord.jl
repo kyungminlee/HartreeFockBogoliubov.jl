@@ -12,6 +12,21 @@ Cartesian coordinates. `Vector{Float64}`.
 const CarteCoord = Vector{Float64}
 
 
+# Split each element of `coord` into its integer part and its fractional part in [0, 1).
+# `mod(x, 1)` of a tiny negative number rounds to 1.0, which belongs to the next integer.
+function _wholefraction(coord ::AbstractVector{<:AbstractFloat})
+    w = Int[fld(x, 1) for x in coord]
+    f = Float64[mod(x, 1) for x in coord]
+    for i in eachindex(f)
+        if f[i] >= 1.0
+            w[i] += 1
+            f[i] = 0.0
+        end
+    end
+    return (w, f)
+end
+
+
 """
     FractCoord
 
@@ -51,8 +66,7 @@ struct FractCoord
 
     function FractCoord(coord ::AbstractVector{<:AbstractFloat};
                         tol ::Real=sqrt(eps(Float64)))
-        w = Int[fld(x,1) for x in coord]
-        f = Float64[mod(x,1) for x in coord]
+        (w, f) = _wholefraction(coord)
         return FractCoord(w, f; tol=tol)
     end
 
@@ -96,14 +110,12 @@ function -(fractcoord ::FractCoord, R ::AbstractVector{<:Integer}) ::FractCoord
 end
 
 function +(fc1 ::FractCoord, fc2 ::FractCoord) ::FractCoord
-    R = Int[fld(x+y,1) for (x,y) in zip(fc1.fraction, fc2.fraction)]
-    r = Float64[mod(x+y,1) for (x,y) in zip(fc1.fraction, fc2.fraction)]
+    (R, r) = _wholefraction(fc1.fraction + fc2.fraction)
     return FractCoord(fc1.whole + fc2.whole + R, r)
 end
 
 function -(fc1 ::FractCoord, fc2 ::FractCoord) ::FractCoord
-    R = Int[fld(x-y,1) for (x,y) in zip(fc1.fraction, fc2.fraction)]
-    r = Float64[mod(x-y,1) for (x,y) in zip(fc1.fraction, fc2.fraction)]
+    (R, r) = _wholefraction(fc1.fraction - fc2.fraction)
     return FractCoord(fc1.whole - fc2.whole + R, r)
 end
 
@@ -162,7 +174,6 @@ function carte2fract(latticevectors ::AbstractArray{<:AbstractFloat, 2},
                      cc ::CarteCoord;
                      tol ::Real=sqrt(eps(Float64))) ::FractCoord
     fc = inv(latticevectors) * cc
-    w = Int[fld(x, 1) for x in fc]
-    f = Float64[mod(x, 1) for x in fc]
+    (w, f) = _wholefraction(fc)
     return FractCoord(w, f; tol=tol)
 end

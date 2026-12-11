@@ -8,11 +8,10 @@ makedocs(
     checkdocs=:all,
     format=Documenter.HTML(prettyurls=!("local" in ARGS)),
     authors="Kyungmin Lee",
-    warnonly=[:missing_docs],
     sitename="HartreeFockBogoliubov.jl",
     pages=[
         "Home" => "index.md",
-            "Basic Theory" => [
+        "Basic Theory" => [
             "Hartree-Fock-Bogoliubov Theory" => "basics/hartreefockbogoliubov.md",
             "Hartree-Fock-Bogoliubov Equations" => "basics/hfbequation.md",
             "Hartree-Fock-Bogoliubov Decomposition" => "basics/hfbdecomposition.md",
@@ -26,15 +25,21 @@ makedocs(
             "HFB" => "guide/hfb.md",
             "Linearized Gap Equation" => "guide/linearizedgap.md",
             "Topology" => "guide/topology.md",
+            "Util" => "guide/util.md",
             "Example" => "guide/example.md",
         ],
         hide("Internals" => "internals.md",
             ["internals/hartreefockbogoliubov.md",
+             "internals/hfb.md",
+             "internals/lattice.md",
+             "internals/spec.md",
         ])
     ]
 )
 
-deploydocs(;
-    repo="github.com/kyungminlee/HartreeFockBogoliubov.jl.git",
-    devbranch="main",
-)
+if !("local" in ARGS)
+    deploydocs(;
+        repo="github.com/kyungminlee/HartreeFockBogoliubov.jl.git",
+        devbranch="main",
+    )
+end
