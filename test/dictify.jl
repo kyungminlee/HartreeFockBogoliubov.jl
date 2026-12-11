@@ -12,6 +12,9 @@ function viayaml(d)
     return YAML.load(String(take!(io)))
 end
 
+# the same lattice vectors, sites and orbitals, whatever the declared name types
+samecell(a, b) = a.latticevectors == b.latticevectors && a.sites == b.sites && a.orbitals == b.orbitals
+
 # `dictify` again and compare: equal dictionaries mean equal objects
 function roundtrips(obj)
     d = dictify(obj)
@@ -49,7 +52,7 @@ end
         addorbital!(uc, :B, FractCoord([0, 0], [0.5, 0.25]))
         for conv in (identity, viajson, viayaml)
             uc2 = objectify(conv(dictify(uc)))
-            @test uc2 isa UnitCell{Symbol}
+            @test uc2 isa UnitCell{Symbol, Symbol}
             @test uc2.latticevectors == uc.latticevectors
             @test uc2.reciprocallatticevectors ≈ uc.reciprocallatticevectors
             @test [name for (name, _) in uc2.orbitals] == [:A, :B]
@@ -59,12 +62,72 @@ end
         uc3 = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Tuple{Symbol, Int})
         addorbital!(uc3, (:A, 1), FractCoord([0, 0], [0.0, 0.0]))
         addorbital!(uc3, (:A, 2), FractCoord([0, 0], [0.5, 0.0]))
-        @test objectify(viajson(dictify(uc3))) isa UnitCell{Tuple{Symbol, Int}}
+        @test objectify(viajson(dictify(uc3))) isa UnitCell{Tuple{Symbol, Int}, Tuple{Symbol, Int}}
         @test roundtrips(uc3)
         uc4 = makeunitcell(reshape([2.0], (1, 1)); OrbitalType=String)
         addorbital!(uc4, "s", FractCoord([0], [0.0]))
-        @test objectify(viajson(dictify(uc4))) isa UnitCell{String}
+        @test objectify(viajson(dictify(uc4))) isa UnitCell{String, String}
         @test roundtrips(uc4)
+
+        # orbitals sharing a site
+        uc5 = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Tuple{Symbol, Symbol})
+        addorbital!(uc5, (:A, :UP), FractCoord([0, 0], [0.5, 0.0]))
+        addorbital!(uc5, (:B, :UP), FractCoord([0, 0], [0.0, 0.5]))
+        addorbital!(uc5, (:A, :DN), FractCoord([0, 0], [0.5, 0.0]); sitename=(:A, :UP))
+        @test numsites(uc5) == 2
+        @test roundtrips(uc5)
+        for conv in (identity, viajson, viayaml)
+            uc52 = objectify(conv(dictify(uc5)))
+            @test samecell(uc52, uc5)
+            @test numsites(uc52) == 2
+            @test getorbitalsiteindex(uc52, getorbitalindex(uc52, (:A, :DN))) ==
+                    getorbitalsiteindex(uc52, getorbitalindex(uc52, (:A, :UP)))
+        end
+
+        # site names of a type different from the orbital names
+        uc6 = makeunitcell([1.0 0.0; 0.0 1.0]; SiteType=String, OrbitalType=Symbol)
+        addsite!(uc6, "X", FractCoord([0, 0], [0.0, 0.0]))
+        addsite!(uc6, "Y", FractCoord([0, 0], [0.5, 0.5]))
+        addorbital!(uc6, :s, 1)
+        addorbital!(uc6, :px, 2)
+        addorbital!(uc6, :py, 2)
+        @test roundtrips(uc6)
+        for conv in (identity, viajson, viayaml)
+            uc62 = objectify(conv(dictify(uc6)))
+            @test uc62 isa UnitCell{String, Symbol}
+            @test uc62 == uc6
+        end
+
+        # exact (rational) coordinates stay exact
+        fcr = FractCoord([0, 0], [1//3, 1//2])
+        for conv in (identity, viajson, viayaml)
+            fcr2 = objectify(conv(dictify(fcr)))
+            @test isexact(fcr2)
+            @test fcr2.whole == fcr.whole && fcr2.fraction == fcr.fraction
+        end
+        uc7 = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Symbol)
+        addorbital!(uc7, :A, fcr)
+        @test roundtrips(uc7)
+        @test isexact(getorbitalcoord(objectify(viajson(dictify(uc7))), :A))
+
+        # the format without sites
+        olddict = Dict(
+            "type" => "UnitCell",
+            "latticevectors" => [[1.0, 0.0], [0.5, 2.0]],
+            "orbitals" => [
+                Dict("type" => "Tuple", "value" => [
+                    Dict("type" => "Symbol", "value" => "A"),
+                    Dict("type" => "FractCoord", "whole" => [0, 0], "fraction" => [0.0, 0.0])]),
+                Dict("type" => "Tuple", "value" => [
+                    Dict("type" => "Symbol", "value" => "B"),
+                    Dict("type" => "FractCoord", "whole" => [0, 0], "fraction" => [0.5, 0.25])]),
+            ])
+        ucold = makeunitcell([1.0 0.5; 0.0 2.0]; OrbitalType=Symbol)
+        addorbital!(ucold, :A, FractCoord([0, 0], [0.0, 0.0]))
+        addorbital!(ucold, :B, FractCoord([0, 0], [0.5, 0.25]))
+        @test objectify(olddict) isa UnitCell{Symbol, Symbol}
+        @test samecell(objectify(olddict), ucold)
+        @test samecell(objectify(viayaml(olddict)), ucold)
     end
 
     @testset "terms" begin

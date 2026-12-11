@@ -329,19 +329,19 @@ const Interaction = Union{InteractionDiagonal, InteractionOffdiagonal}
 Make a hopping element with cartesian coordinates.
 
   # Arguments
-  * `uc ::UnitCell{T}`
+  * `uc ::UnitCell{<:Any, T}`
   * `amplitude ::Real`
   * `i ::T`
   * `ri ::CarteCoord`
   * `tol ::Real` : Optional. Defaults to `sqrt(eps(Float64))`
 """
-function hoppingbycarte(uc ::UnitCell{O},
+function hoppingbycarte(uc ::UnitCell{<:Any, O},
                         amplitude ::R,
                         i ::O,
                         ri ::CarteCoord;
                         tol::Real=sqrt(eps(Float64))) where {O, R<:Real}
     idx = getorbitalindex(uc, i)
-    Ri = whichunitcell(uc, i, ri; tol=tol)
+    Ri = whichorbitalunitcell(uc, i, ri; tol=tol)
     return HoppingDiagonal{R}(amplitude, idx, Ri)
 end
 
@@ -352,7 +352,7 @@ end
 Make a hopping element with cartesian coordinates.
 
   # Arguments
-  * `uc ::UnitCell{T}`
+  * `uc ::UnitCell{<:Any, T}`
   * `amplitude ::Number`
   * `i ::T`
   * `j ::T`
@@ -360,15 +360,15 @@ Make a hopping element with cartesian coordinates.
   * `rj ::CarteCoord`
   * `tol ::Real` : Optional. Defaults to `sqrt(eps(Float64))`
 """
-function hoppingbycarte(uc ::UnitCell{O},
+function hoppingbycarte(uc ::UnitCell{<:Any, O},
                         amplitude ::C,
                         i ::O, j ::O,
                         ri ::CarteCoord, rj ::CarteCoord;
                         tol::Real=sqrt(eps(Float64))) where {O, C<:Number}
     idx = getorbitalindex(uc, i)
     jdx = getorbitalindex(uc, j)
-    Ri = whichunitcell(uc, i, ri; tol=tol)
-    Rj = whichunitcell(uc, j, rj; tol=tol)
+    Ri = whichorbitalunitcell(uc, i, ri; tol=tol)
+    Rj = whichorbitalunitcell(uc, j, rj; tol=tol)
     return HoppingOffdiagonal{C}(amplitude, idx, jdx, Ri, Rj)
 end
 
@@ -379,7 +379,7 @@ end
 Make a pairing element `Δ c†(i, ri) c†(j, rj) + h.c.` with cartesian coordinates.
 
   # Arguments
-  * `uc ::UnitCell{T}`
+  * `uc ::UnitCell{<:Any, T}`
   * `amplitude ::Number`
   * `i ::T`
   * `j ::T`
@@ -389,7 +389,7 @@ Make a pairing element `Δ c†(i, ri) c†(j, rj) + h.c.` with cartesian coordi
   * `statistics ::ParticleStatistics` : Optional. Defaults to `Fermionic()`.
     Passed to the constructor of `Pairing`.
 """
-function pairingbycarte(uc ::UnitCell{O},
+function pairingbycarte(uc ::UnitCell{<:Any, O},
                         amplitude ::C,
                         i ::O, j ::O,
                         ri ::CarteCoord, rj ::CarteCoord;
@@ -397,8 +397,8 @@ function pairingbycarte(uc ::UnitCell{O},
                         statistics::ParticleStatistics=Fermionic()) where {O, C<:Number}
     idx = getorbitalindex(uc, i)
     jdx = getorbitalindex(uc, j)
-    Ri = whichunitcell(uc, i, ri; tol=tol)
-    Rj = whichunitcell(uc, j, rj; tol=tol)
+    Ri = whichorbitalunitcell(uc, i, ri; tol=tol)
+    Rj = whichorbitalunitcell(uc, j, rj; tol=tol)
     return Pairing{C}(amplitude, idx, jdx, Ri, Rj; statistics=statistics)
 end
 
@@ -409,7 +409,7 @@ end
 Make an interaction element with cartesian coordinates.
 
   # Arguments
-    * `uc ::UnitCell{T}`
+    * `uc ::UnitCell{<:Any, T}`
     * `amplitude ::Number`
     * `i ::T`
     * `j ::T`
@@ -419,7 +419,7 @@ Make an interaction element with cartesian coordinates.
     * `statistics ::ParticleStatistics` : Optional. Defaults to `Fermionic()`.
       Passed to the constructor of `InteractionDiagonal`.
 """
-function interactionbycarte(uc ::UnitCell{O},
+function interactionbycarte(uc ::UnitCell{<:Any, O},
                             amplitude ::R,
                             i ::O, j ::O,
                             ri ::CarteCoord, rj ::CarteCoord;
@@ -427,8 +427,8 @@ function interactionbycarte(uc ::UnitCell{O},
                             statistics::ParticleStatistics=Fermionic()) where {O, R<:Real}
     idx = getorbitalindex(uc, i)
     jdx = getorbitalindex(uc, j)
-    Ri = whichunitcell(uc, i, ri; tol=tol)
-    Rj = whichunitcell(uc, j, rj; tol=tol)
+    Ri = whichorbitalunitcell(uc, i, ri; tol=tol)
+    Rj = whichorbitalunitcell(uc, j, rj; tol=tol)
     return InteractionDiagonal{R}(amplitude, idx, jdx, Ri, Rj; statistics=statistics)
 end
 
@@ -439,7 +439,7 @@ end
 Make an interaction element with cartesian coordinates.
 
   # Arguments
-    * `uc ::UnitCell{T}`
+    * `uc ::UnitCell{<:Any, T}`
     * `amplitude ::Number`
     * `i ::T`
     * `j ::T`
@@ -453,7 +453,7 @@ Make an interaction element with cartesian coordinates.
     * `statistics ::ParticleStatistics` : Optional. Defaults to `Fermionic()`.
       Passed to the constructor of `InteractionOffdiagonal`.
 """
-function interactionbycarte(uc ::UnitCell{O},
+function interactionbycarte(uc ::UnitCell{<:Any, O},
                             amplitude ::C,
                             i ::O, j ::O,
                             k ::O, l ::O,
@@ -465,10 +465,10 @@ function interactionbycarte(uc ::UnitCell{O},
     jdx = getorbitalindex(uc, j)
     kdx = getorbitalindex(uc, k)
     ldx = getorbitalindex(uc, l)
-    Ri = whichunitcell(uc, i, ri; tol=tol)
-    Rj = whichunitcell(uc, j, rj; tol=tol)
-    Rk = whichunitcell(uc, k, rk; tol=tol)
-    Rl = whichunitcell(uc, l, rl; tol=tol)
+    Ri = whichorbitalunitcell(uc, i, ri; tol=tol)
+    Rj = whichorbitalunitcell(uc, j, rj; tol=tol)
+    Rk = whichorbitalunitcell(uc, k, rk; tol=tol)
+    Rl = whichorbitalunitcell(uc, l, rl; tol=tol)
     return InteractionOffdiagonal{C}(amplitude, idx, jdx, kdx, ldx, Ri, Rj, Rk, Rl; statistics=statistics)
 end
 

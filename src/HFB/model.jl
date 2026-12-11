@@ -140,7 +140,7 @@ with [`addinteraction!`](@ref), or from the individual fields. The particle
 statistics is taken from the `FullHamiltonian`, or from the keyword argument.
 
 # Fields
-* `unitcell ::UnitCell{O}`
+* `unitcell ::UnitCell{<:Any, O}`
 * `hoppings_diagonal ::Vector{HoppingDiagonal}`
 * `hoppings_offdiagonal ::Vector{HoppingOffdiagonal}`
 * `particle_hole_interactions ::Vector{HoppingMeanField}`
@@ -149,7 +149,7 @@ statistics is taken from the `FullHamiltonian`, or from the keyword argument.
 * `statistics ::ParticleStatistics`: `Fermionic()` or `Bosonic()`
 """
 mutable struct HFBHamiltonian{O}
-    unitcell ::UnitCell{O}
+    unitcell ::UnitCell{<:Any, O}
     hoppings_diagonal ::Vector{HoppingDiagonal}
     hoppings_offdiagonal ::Vector{HoppingOffdiagonal}
     particle_hole_interactions ::Vector{HoppingMeanField}
@@ -159,7 +159,7 @@ mutable struct HFBHamiltonian{O}
 end
 
 
-function HFBHamiltonian{O}(unitcell ::UnitCell{O},
+function HFBHamiltonian{O}(unitcell ::UnitCell{<:Any, O},
                            hoppings_diagonal ::AbstractVector,
                            hoppings_offdiagonal ::AbstractVector,
                            particle_hole_interactions ::AbstractVector,
@@ -175,7 +175,7 @@ function HFBHamiltonian{O}(unitcell ::UnitCell{O},
 end
 
 
-function HFBHamiltonian{O}(unitcell ::UnitCell{O},
+function HFBHamiltonian{O}(unitcell ::UnitCell{<:Any, O},
                            hoppings_diagonal ::AbstractVector,
                            hoppings_offdiagonal ::AbstractVector,
                            particle_hole_interactions ::AbstractVector,
@@ -190,7 +190,7 @@ end
 
 
 function HFBHamiltonian(
-            unitcell ::UnitCell{O},
+            unitcell ::UnitCell{<:Any, O},
             hoppings_diagonal ::AbstractVector{HoppingDiagonal},
             hoppings_offdiagonal ::AbstractVector{HoppingOffdiagonal},
             particle_hole_interactions ::AbstractVector{HoppingMeanField},

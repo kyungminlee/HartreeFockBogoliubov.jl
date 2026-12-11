@@ -11,7 +11,7 @@ export chernnumber
 Compute chern number of the band structure defined by the hoppings and the selected bands.
 
 """
-function chernnumber(uc::UnitCell{O},
+function chernnumber(uc::UnitCell{<:Any, O},
                      hoppings::AbstractVector{Hopping},
                      n1 ::Integer,
                      n2 ::Integer,

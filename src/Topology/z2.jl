@@ -13,7 +13,7 @@ unitcell, using a grid of `2 n1 × 2 n2` momentum points.
 of the bands `2p-1` and `2p`.
 
 # Arguments
-* `uc::UnitCell{O}`
+* `uc::UnitCell{<:Any, O}`
 * `hops::AbstractVector{Hopping}`
 * `timereversal::AbstractMatrix`
 * `n1 ::Integer`
@@ -28,7 +28,7 @@ of the bands `2p-1` and `2p`.
 (The Z2 index,  max| Hₖ - T⁻¹HₖT | for k in TRIMs).
 If the Hamiltonian is not time reversal symmetric within `atol`, the index is `NaN`.
 """
-function z2index(uc::UnitCell{O},
+function z2index(uc::UnitCell{<:Any, O},
                  hops::AbstractVector{Hopping},
                  timereversal::AbstractMatrix,
                  n1 ::Integer,

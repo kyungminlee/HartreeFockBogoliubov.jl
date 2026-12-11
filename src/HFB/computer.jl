@@ -63,7 +63,7 @@ Hartree-Fock-Bogoliubov Hamiltonian, i.e. which expectation values need to be
 computed, and how the mean fields are computed from them.
 
 # Members
-* `unitcell ::UnitCell{O}`
+* `unitcell ::UnitCell{<:Any, O}`
 * `hoppings_diagonal ::Vector{Spec.HoppingDiagonal}`
 * `hoppings_offdiagonal ::Vector{Spec.HoppingOffdiagonal}`
 * `temperature ::Float64`
@@ -80,7 +80,7 @@ computed, and how the mean fields are computed from them.
 * `statistics ::ParticleStatistics`: `Fermionic()` or `Bosonic()`
 """
 mutable struct HFBComputer{O}
-    unitcell ::UnitCell{O}
+    unitcell ::UnitCell{<:Any, O}
     hoppings_diagonal ::Vector{Spec.HoppingDiagonal}
     hoppings_offdiagonal ::Vector{Spec.HoppingOffdiagonal}
     temperature ::Float64
@@ -98,7 +98,7 @@ mutable struct HFBComputer{O}
 end
 
 
-function HFBComputer{O}(unitcell ::UnitCell{O},
+function HFBComputer{O}(unitcell ::UnitCell{<:Any, O},
                         hoppings_diagonal ::AbstractVector,
                         hoppings_offdiagonal ::AbstractVector,
                         temperature ::Real,
@@ -113,7 +113,7 @@ function HFBComputer{O}(unitcell ::UnitCell{O},
 end
 
 
-function HFBComputer{O}(unitcell ::UnitCell{O},
+function HFBComputer{O}(unitcell ::UnitCell{<:Any, O},
                         hoppings_diagonal ::AbstractVector,
                         hoppings_offdiagonal ::AbstractVector,
                         temperature ::Real,
@@ -151,7 +151,7 @@ end
 
 Construct an `HFBComputer` with the given hoppings and empty registries (no mean field).
 """
-function HFBComputer(unitcell ::UnitCell{O},
+function HFBComputer(unitcell ::UnitCell{<:Any, O},
                      hoppings_diagonal ::AbstractVector{Spec.HoppingDiagonal},
                      hoppings_offdiagonal ::AbstractVector{Spec.HoppingOffdiagonal},
                      temperature ::Real;
@@ -182,10 +182,10 @@ function make_particleholeregistry(ham::HFBHamiltonian)
     let
         R = zeros(Int, dimension(ham.unitcell))
         r = zeros(Float64, dimension(ham.unitcell))
-        for (i, orb) in enumerate(ham.unitcell.orbitals)
+        for i in 1:numorbitals(ham.unitcell)
             collect_reg[i, i, zero(R)] = (length(collect_reg)+1, (true, i, i, zero(r)))
         end
-        for (i, orb) in enumerate(ham.unitcell.orbitals)
+        for i in 1:numorbitals(ham.unitcell)
             deploy_reg[i, i, zero(R)] = (length(deploy_reg)+1, (true, i, i, zero(r), []))
         end
     end
@@ -761,10 +761,10 @@ function make_hfbamplitude(computer::HFBComputer{O}, hint::HFBAmplitudeHint{O}) 
     unitcell = computer.unitcell
 
     for (ρidx, (_, i, j, r)) in enumerate(computer.ρ_registry)
-        iname, icoord = getorbital(unitcell, i)
-        jname, jcoord = getorbital(unitcell, j)
-        Ri = whichunitcell(unitcell, iname, fract2carte(unitcell, icoord))
-        Rj = whichunitcell(unitcell, jname, fract2carte(unitcell, icoord) + r)
+        iname, icoord = getorbitalname(unitcell, i), getorbitalcoord(unitcell, i)
+        jname, jcoord = getorbitalname(unitcell, j), getorbitalcoord(unitcell, j)
+        Ri = whichorbitalunitcell(unitcell, iname, fract2carte(unitcell, icoord))
+        Rj = whichorbitalunitcell(unitcell, jname, fract2carte(unitcell, icoord) + r)
         R = Rj - Ri
         if haskey(hint.ρ, (iname, jname, R))
             hfbamplitude.ρ[ρidx] = hint.ρ[iname, jname, R]
@@ -774,10 +774,10 @@ function make_hfbamplitude(computer::HFBComputer{O}, hint::HFBAmplitudeHint{O}) 
     end
 
     for (tidx, (_, i, j, r)) in enumerate(computer.t_registry)
-        iname, icoord = getorbital(unitcell, i)
-        jname, jcoord = getorbital(unitcell, j)
-        Ri = whichunitcell(unitcell, iname, fract2carte(unitcell, icoord))
-        Rj = whichunitcell(unitcell, jname, fract2carte(unitcell, icoord) + r)
+        iname, icoord = getorbitalname(unitcell, i), getorbitalcoord(unitcell, i)
+        jname, jcoord = getorbitalname(unitcell, j), getorbitalcoord(unitcell, j)
+        Ri = whichorbitalunitcell(unitcell, iname, fract2carte(unitcell, icoord))
+        Rj = whichorbitalunitcell(unitcell, jname, fract2carte(unitcell, icoord) + r)
         R = Rj - Ri
         if haskey(hint.t, (iname, jname, R))
             hfbamplitude.t[tidx] = hint.t[iname, jname, R]
@@ -804,19 +804,19 @@ function make_hint(computer::HFBComputer{O}, sol::HFBAmplitude) ::HFBAmplitudeHi
     uc = computer.unitcell
 
     for (ρidx, (_, i, j, rij)) in enumerate(computer.ρ_registry)
-        iname, icoord = getorbital(uc, i)
-        jname, jcoord = getorbital(uc, j)
-        Ri = whichunitcell(uc, iname, fract2carte(uc, icoord))
-        Rj = whichunitcell(uc, jname, fract2carte(uc, icoord) + rij)
+        iname, icoord = getorbitalname(uc, i), getorbitalcoord(uc, i)
+        jname, jcoord = getorbitalname(uc, j), getorbitalcoord(uc, j)
+        Ri = whichorbitalunitcell(uc, iname, fract2carte(uc, icoord))
+        Rj = whichorbitalunitcell(uc, jname, fract2carte(uc, icoord) + rij)
         @assert(!haskey(ρ, (iname, jname, Rj-Ri)))
         ρ[iname,jname,Rj-Ri] = sol.ρ[ρidx]
     end
 
     for (tidx, (_, i, j, rij)) in enumerate(computer.t_registry)
-        iname, icoord = getorbital(uc, i)
-        jname, jcoord = getorbital(uc, j)
-        Ri = whichunitcell(uc, iname, fract2carte(uc, icoord))
-        Rj = whichunitcell(uc, jname, fract2carte(uc, icoord) + rij)
+        iname, icoord = getorbitalname(uc, i), getorbitalcoord(uc, i)
+        jname, jcoord = getorbitalname(uc, j), getorbitalcoord(uc, j)
+        Ri = whichorbitalunitcell(uc, iname, fract2carte(uc, icoord))
+        Rj = whichorbitalunitcell(uc, jname, fract2carte(uc, icoord) + rij)
         @assert(!haskey(t, (iname, jname, Rj-Ri)))
         t[iname,jname,Rj-Ri] = sol.t[tidx]
     end

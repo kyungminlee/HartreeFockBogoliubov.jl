@@ -111,6 +111,10 @@ end
             @test getorbitalname(squareunitcell, i) == getorbitalname(unitcell, i)
             @test isapprox(getorbitalcoord(squareunitcell, i), FractCoord([0, 0], [0.0, 0.0]))
         end
+        # all the orbitals are on one site at the origin
+        @test numsites(squareunitcell) == 1
+        @test isapprox(getsitecoord(squareunitcell, 1), FractCoord([0, 0], [0.0, 0.0]))
+        @test all(getorbitalsiteindex(squareunitcell, i) == 1 for i in 1:numorbitals(unitcell))
     end
 
     @testset "chernnumber" begin
@@ -158,6 +162,26 @@ end
         addorbital!(tupleunitcell, ("A", :UP), FractCoord([0, 0], [0.0, 0.0]))
         @test [getorbitalname(nambufy(tupleunitcell), i) for i in 1:2] ==
                 [("A", :UP, "Particle"), ("A", :UP, "Hole")]
+
+        # orbitals which share a site still share it, and the sites are kept
+        sharedunitcell = makeunitcell([1.0 0.0; 0.0 1.0]; SiteType=Symbol, OrbitalType=String)
+        addsite!(sharedunitcell, :X, FractCoord([0, 0], [0.0, 0.0]))
+        addsite!(sharedunitcell, :Y, FractCoord([0, 0], [0.5, 0.5]))
+        addorbital!(sharedunitcell, "UP", 2)
+        addorbital!(sharedunitcell, "DN", 2)
+        addorbital!(sharedunitcell, "S", 1)
+        nambushared = nambufy(sharedunitcell)
+        @test nambushared isa UnitCell{Symbol, Tuple{String, String}}
+        @test numsites(nambushared) == numsites(sharedunitcell)
+        @test nambushared.sites == sharedunitcell.sites
+        @test [getorbitalsiteindex(nambushared, i) for i in 1:6] == [2, 2, 2, 2, 1, 1]
+        @test getorbitalcoord(nambushared, ("DN", "Hole")) == FractCoord([0, 0], [0.5, 0.5])
+        tupleshared = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Tuple{String, Symbol})
+        addorbital!(tupleshared, ("A", :UP), FractCoord([0, 0], [0.5, 0.0]))
+        addorbital!(tupleshared, ("A", :DN), FractCoord([0, 0], [0.5, 0.0]))
+        nambutupleshared = nambufy(tupleshared)
+        @test numsites(nambutupleshared) == 1
+        @test [getorbitalsiteindex(nambutupleshared, i) for i in 1:4] == [1, 1, 1, 1]
 
         (hop1, hop2) = nambufy(Spec.HoppingDiagonal{Float64}(0.5, 2, [0, 0]))
         @test (hop1.amplitude, hop1.i, hop2.amplitude, hop2.i) == (0.5, 3, -0.5, 4)

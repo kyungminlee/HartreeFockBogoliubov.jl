@@ -23,7 +23,7 @@ Only the elements that the interactions of the Hamiltonian require are stored. W
 
 ```julia
 mutable struct HFBComputer{O}
-    unitcell ::UnitCell{O}
+    unitcell ::UnitCell{<:Any, O}
     hoppings_diagonal ::Vector{Spec.HoppingDiagonal}
     hoppings_offdiagonal ::Vector{Spec.HoppingOffdiagonal}
     temperature ::Float64

@@ -59,7 +59,7 @@ function mydump(io ::IO, x::Symbol)
     print(io, string(x))
 end
 
-function mydump(io::IO, uc::UnitCell{T}) where T
+function mydump(io::IO, uc::UnitCell{<:Any, T}) where T
     FMT(x...) = begin
         foreach(z -> mydump(io, z), x)
         println(io)
@@ -74,7 +74,8 @@ function mydump(io::IO, uc::UnitCell{T}) where T
     end
     FMT(    "  OrbitalType : \"$(T)\"")
     FMT(    "  Orbitals:")
-    for (idx, (name, coord)) in enumerate(uc.orbitals)
+    for idx in 1:numorbitals(uc)
+        name, coord = getorbitalname(uc, idx), getorbitalcoord(uc, idx)
         FMT(  "    - Index: $idx")
         FMT(  "      Name: ", name)
         FMT(  "      Coord: { whole: ", coord.whole,
@@ -104,7 +105,7 @@ of both amplitudes.
 * `currentsolution ::HFB.HFBAmplitude`
 * `previoussolution ::HFB.HFBAmplitude`
 """
-function dumpall(io::IO, uc::UnitCell{T}) where T
+function dumpall(io::IO, uc::UnitCell{<:Any, T}) where T
     FMT(x...) = begin
         foreach(z -> mydump(io, z), x)
         println(io)
@@ -119,7 +120,8 @@ function dumpall(io::IO, uc::UnitCell{T}) where T
     end
     FMT(    "  OrbitalType : \"$(T)\"")
     FMT(    "  Orbitals:")
-    for (idx, (name, coord)) in enumerate(uc.orbitals)
+    for idx in 1:numorbitals(uc)
+        name, coord = getorbitalname(uc, idx), getorbitalcoord(uc, idx)
         FMT(  "    - Index: $idx")
         FMT(  "      Name: ", name)
         FMT(  "      Coord: { whole: ", coord.whole,

@@ -88,9 +88,13 @@ const Interaction = Union{InteractionDiagonal, InteractionOffdiagonal}
 The full interacting Hamiltonian is represented by the `FullHamiltonian` class
 ```julia
 mutable struct FullHamiltonian{O}
-    unitcell ::UnitCell{O}
-    hoppings ::Vector{Hopping}
-    interactions ::Vector{Interaction}
+    unitcell ::UnitCell{<:Any, O}
+    hoppings_diagonal ::Vector{HoppingDiagonal}
+    hoppings_offdiagonal ::Vector{HoppingOffdiagonal}
+    interactions_diagonal ::Vector{InteractionDiagonal}
+    interactions_offdiagonal ::Vector{InteractionOffdiagonal}
+    pairings ::Vector{Pairing}
+    statistics ::ParticleStatistics
 end
 ```
 

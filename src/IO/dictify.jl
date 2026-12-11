@@ -30,17 +30,22 @@ function dictify(obj::Tuple)
         "value" => [dictify(x) for x in obj])
 end
 
+# An exact (rational) fraction is written as a pair of its numerator and denominator.
+_dictfraction(fc::FractCoord) = fc.fraction
+_dictfraction(fc::FractCoord{<:Rational}) = [[numerator(x), denominator(x)] for x in fc.fraction]
+
 function dictify(fc::FractCoord)
     OrderedDict(
         "type" => "FractCoord",
         "whole" => fc.whole,
-        "fraction" => fc.fraction)
+        "fraction" => _dictfraction(fc))
 end
 
-function dictify(uc::UnitCell{O}) where {O}
+function dictify(uc::UnitCell)
     OrderedDict(
         "type" => "UnitCell",
         "latticevectors" => [uc.latticevectors[:, i] for i in 1:size(uc.latticevectors, 2)],
+        "sites" => dictify(uc.sites),
         "orbitals" => dictify(uc.orbitals))
 end
 
@@ -220,6 +225,23 @@ _floats(x) = Vector{Float64}(objectify(x))
 _complexes(x) = Vector{ComplexF64}(objectify(x))
 _site(x) = convert(Tuple{Int, Int, Vector{Int}}, objectify(x))
 
+function _fractcoord(d)
+    fraction = d["fraction"]
+    if !isempty(fraction) && all(x -> x isa AbstractVector && length(x) == 2, fraction)
+        return FractCoord(_ints(d["whole"]), [Int(x[1]) // Int(x[2]) for x in fraction])
+    end
+    return FractCoord(_ints(d["whole"]), _floats(fraction))
+end
+
+_orbitaltype(::UnitCell{S, O}) where {S, O} = O
+
+# The common type of the names (first elements) of `items`, or `Any` if that is not a concrete
+# type that can name sites or orbitals.
+function _nametype(items)
+    T = mapreduce(item -> typeof(item[1]), typejoin, items; init=Union{})
+    return isa(T, DataType) && T !== Union{} ? T : Any
+end
+
 # Data written before the particle statistics was stored is fermionic
 _statistics(d) = parsestatistics(get(d, "statistics", "Fermionic"))
 
@@ -251,7 +273,7 @@ _pairings(d) = Spec.Pairing[_pairing(x, _statistics(d)) for x in get(d, "pairing
 function _fullhamiltonian(d)
     unitcell = objectify(d["unitcell"])
     statistics = _statistics(d)
-    return Spec.FullHamiltonian{eltype(unitcell.orbitals).parameters[1]}(
+    return Spec.FullHamiltonian{_orbitaltype(unitcell)}(
         unitcell,
         Spec.HoppingDiagonal[objectify(get(d, "hoppings_diagonal", []))...],
         Spec.HoppingOffdiagonal[objectify(get(d, "hoppings_offdiagonal", []))...],
@@ -265,15 +287,28 @@ const DICTHANDLER = Dict(
     "Symbol" => ( d -> Symbol(d["value"]) ),
     "Complex" => ( d -> complex(d["re"], d["im"]) ),
     "Tuple" => ( d -> tuple(objectify(d["value"])...) ),
-    "FractCoord" => d -> FractCoord(_ints(d["whole"]), _floats(d["fraction"])),
+    "FractCoord" => _fractcoord,
     "UnitCell" => d -> begin
         latticevectors = _latticevectors(d["latticevectors"])
         orbitals = objectify(d["orbitals"])
-        OrbitalType = mapreduce(orb -> typeof(orb[1]), typejoin, orbitals; init=Union{})
-        OrbitalType = isa(OrbitalType, DataType) && OrbitalType !== Union{} ? OrbitalType : Any
-        uc = makeunitcell(latticevectors; OrbitalType=OrbitalType)
-        for orb in orbitals
-            addorbital!(uc, orb[1], orb[2])
+        if haskey(d, "sites")
+            # orbitals are tuples of name and site index
+            sites = objectify(d["sites"])
+            uc = makeunitcell(latticevectors; SiteType=_nametype(sites), OrbitalType=_nametype(orbitals))
+            for site in sites
+                addsite!(uc, site[1], site[2])
+            end
+            for orb in orbitals
+                addorbital!(uc, orb[1], Int(orb[2]))
+            end
+        else
+            # format without sites: orbitals are tuples of name and FractCoord, and each
+            # orbital is placed on a site named after it
+            NameType = _nametype(orbitals)
+            uc = makeunitcell(latticevectors; SiteType=NameType, OrbitalType=NameType)
+            for orb in orbitals
+                addorbital!(uc, orb[1], orb[2])
+            end
         end
         return uc
     end,

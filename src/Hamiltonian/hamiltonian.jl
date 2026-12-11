@@ -13,7 +13,7 @@
     and solved; the terms themselves do not carry it.
 """
 mutable struct FullHamiltonian{O}
-    unitcell ::UnitCell{O}
+    unitcell ::UnitCell{<:Any, O}
     hoppings_diagonal ::Vector{HoppingDiagonal}
     hoppings_offdiagonal ::Vector{HoppingOffdiagonal}
     interactions_diagonal ::Vector{InteractionDiagonal}
@@ -23,7 +23,7 @@ mutable struct FullHamiltonian{O}
 end
 
 
-function FullHamiltonian{O}(unitcell ::UnitCell{O},
+function FullHamiltonian{O}(unitcell ::UnitCell{<:Any, O},
                             hoppings_diagonal ::AbstractVector,
                             hoppings_offdiagonal ::AbstractVector,
                             interactions_diagonal ::AbstractVector,
@@ -39,7 +39,7 @@ function FullHamiltonian{O}(unitcell ::UnitCell{O},
 end
 
 
-function FullHamiltonian{O}(unitcell ::UnitCell{O},
+function FullHamiltonian{O}(unitcell ::UnitCell{<:Any, O},
                             hoppings_diagonal ::AbstractVector,
                             hoppings_offdiagonal ::AbstractVector,
                             interactions_diagonal ::AbstractVector,
@@ -62,7 +62,7 @@ end
   * `unitcell ::UnitCell`
   * `statistics ::ParticleStatistics` : Optional keyword. Defaults to `Fermionic()`
 """
-function FullHamiltonian(unitcell::UnitCell{O};
+function FullHamiltonian(unitcell::UnitCell{<:Any, O};
                          statistics::ParticleStatistics=Fermionic()) where {O}
     return FullHamiltonian{O}(unitcell,
                               HoppingDiagonal[],

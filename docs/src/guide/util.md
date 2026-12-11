@@ -8,7 +8,7 @@ The function `nambufy` takes a hopping element or a unitcell, and makes *nambufi
 i.e. a "hopping" model with double the number of orbitals.
 
 For a hopping from orbital `i` to orbital `j` with amplitude `t`, `nambufy` returns two hoppings: one from `2i-1` to `2j-1` with amplitude `t` (particle), and another from `2i` to `2j` with amplitude `-conj(t)` (hole).
-For a unitcell, it returns a unitcell with two orbitals, `(orbital..., "Particle")` and `(orbital..., "Hole")`, in place of every orbital of the original.
+For a unitcell, it returns a unitcell with the same sites and two orbitals, `(orbital..., "Particle")` and `(orbital..., "Hole")`, on the site of every orbital of the original, in place of it.
 
 ## Freeze
 

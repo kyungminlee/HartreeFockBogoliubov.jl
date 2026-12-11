@@ -12,7 +12,7 @@ using ..Spec
 """
     hopping_inplace
 """
-function hopping_inplace(uc ::UnitCell{O}, hop::HoppingDiagonal{R}) where {O, R<:Real}
+function hopping_inplace(uc ::UnitCell{<:Any, O}, hop::HoppingDiagonal{R}) where {O, R<:Real}
     ndim = dimension(uc)
     norb = numorbitals(uc)
     v = hop.amplitude
@@ -30,7 +30,7 @@ end
 """
     hopping_inplace
 """
-function hopping_inplace(uc ::UnitCell{O}, hop::HoppingOffdiagonal{C}) where {O, C<:Number}
+function hopping_inplace(uc ::UnitCell{<:Any, O}, hop::HoppingOffdiagonal{C}) where {O, C<:Number}
     ndim = dimension(uc)
     norb = numorbitals(uc)
     v = hop.amplitude
@@ -54,7 +54,7 @@ end
 """
     hopping_inplace
 """
-function hopping_inplace(uc ::UnitCell{O},
+function hopping_inplace(uc ::UnitCell{<:Any, O},
                          hops ::AbstractVector{Hopping}) where {O}
     hops_diag = HoppingDiagonal[]
     hops_offdiag = HoppingOffdiagonal[]
@@ -78,7 +78,7 @@ end
 """
     hopping_inplace
 """
-function hopping_inplace(uc ::UnitCell{O},
+function hopping_inplace(uc ::UnitCell{<:Any, O},
                          hops ::AbstractVector{HoppingDiagonal}) where {O}
     ndim = dimension(uc)
     norb = numorbitals(uc)
@@ -104,7 +104,7 @@ end
 """
     hopping_inplace
 """
-function hopping_inplace(uc ::UnitCell{O},
+function hopping_inplace(uc ::UnitCell{<:Any, O},
                          hops ::AbstractVector{HoppingOffdiagonal}) where {O}
     ndim = dimension(uc)
     norb = numorbitals(uc)
@@ -136,7 +136,7 @@ end
 """
     hopping_inplace
 """
-function hopping_inplace(uc ::UnitCell{O},
+function hopping_inplace(uc ::UnitCell{<:Any, O},
                          the_hops_diag ::AbstractVector{HoppingDiagonal},
                          the_hops_offdiag ::AbstractVector{HoppingOffdiagonal}) where {O}
     ndim = dimension(uc)

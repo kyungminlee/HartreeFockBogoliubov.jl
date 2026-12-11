@@ -10,17 +10,17 @@ export squarify
 In order to make the Hamiltoinian a periodic function of momentum, bring all the sites to the origin. In addition, make the unitcell into a square.
 
 # Arguments
-* `uc::Lattice.UnitCell{O}`
+* `uc::Lattice.UnitCell{<:Any, O}`
 """
-function squarify(uc::Lattice.UnitCell{O}) where {O}
+function squarify(uc::Lattice.UnitCell{<:Any, O}) where {O}
     newdimension = dimension(uc)
     newlatticevectors = Matrix{Float64}(I, newdimension, newdimension)
 
     origin = FractCoord(zeros(Int, newdimension), zeros(Float64, newdimension))
 
     newuc = makeunitcell(newlatticevectors; OrbitalType=O)
-    for (orbname, fc) in uc.orbitals
-        addorbital!(newuc, orbname, origin)
+    for i in 1:numorbitals(uc)
+        addorbital!(newuc, getorbitalname(uc, i), origin)
     end
     return newuc
 end
