@@ -27,6 +27,9 @@ Its elements are:
 2. row orbital
 3. col orbital
 4. displacement r(col) - r(row)
+
+A row of t with the same row and column orbital and zero displacement (bosons
+only) is not flagged as diagonal: it is complex in general.
 """
 const CollectRow = Tuple{Bool, Int, Int, Vector{Float64}}
 
@@ -44,6 +47,10 @@ Its elements are:
   3. boolean indicating whether
      (1) conjugation is needed (for ρ/Γ) or
      (2) minus sign is needed (for t/Δ).
+
+A diagonal row of Γ stands for the real `Γ a†(i) a(i)`. Any other row of Γ
+stands for `Γ a†(i) a(j) + h.c.`, and a row of Δ for `Δ a†(i) a†(j) + h.c.`,
+also when (for bosons) `i` and `j` are one and the same orbital.
 """
 const DeployRow = Tuple{Bool, Int, Int, Vector{Float64}, Vector{Tuple{Int, ComplexF64, Bool}}}
 
@@ -247,8 +254,9 @@ function make_particleparticleregistry(ham::HFBHamiltonian)
         (k,l,Rkl) = hopmf.source
         rij = getdistance(i, j, Rij)
         rkl = getdistance(k, l, Rkl)
-        @assert( !(i==j && iszero(Rij)) )
-        @assert( !(k==l && iszero(Rkl)) )
+        # Only bosons can pair on one and the same orbital.
+        @assert( isa(ham.statistics, Bosonic) || !(i==j && iszero(Rij)) )
+        @assert( isa(ham.statistics, Bosonic) || !(k==l && iszero(Rkl)) )
         if !haskey(collect_reg, (k,l,Rkl))
             collect_reg[k,l,Rkl] = (length(collect_reg)+1, (false, k, l, rkl))
         end
@@ -527,7 +535,7 @@ function make_Deltamatrix(computer::HFBComputer,
     @assert(length(Δ_registry) == length(Δs))
     for ((isdiag, i, j, r, _), Δ) in zip(Δ_registry, Δs)
         @assert( !isdiag )
-        @assert( !(i==j && all(x -> isapprox(x, 0), r)) )
+        @assert( isa(computer.statistics, Bosonic) || !(i==j && all(x -> isapprox(x, 0), r)) )
     end
     ζ = _exchangesign(computer.statistics)
     function ret(momentum ::AbstractVector{Float64}) ::Matrix{ComplexF64}
@@ -611,7 +619,7 @@ function make_hamiltonian(computer ::HFBComputer,
     end
     for ((isdiag, i, j, r, _), Δ) in zip(Δ_registry, Δs)
         @assert( !isdiag )
-        @assert( !(i==j && all(x -> isapprox(x, 0), r)) )
+        @assert( isa(computer.statistics, Bosonic) || !(i==j && all(x -> isapprox(x, 0), r)) )
     end
     fixedpairings = fixedpairingrows(computer)
     # Sign of the exchange of two operators. Rewriting the normal-ordered
@@ -706,7 +714,8 @@ function make_greencollector(computer::HFBComputer{O}) ::Function where {O}
         @assert(isdiag == (i==j && all(x -> isapprox(x, 0), r)))
     end
     for (isdiag, i, j, r) in t_registry
-        @assert(!isdiag && !(i==j && all(x -> isapprox(x, 0), r)))
+        @assert(!isdiag)
+        @assert(isa(computer.statistics, Bosonic) || !(i==j && all(x -> isapprox(x, 0), r)))
     end
 
     function ret(k::AbstractVector{<:Real},

@@ -342,4 +342,55 @@ end
         @test amp3.t[1] == 0
         @test amp3.t[2:end] == amp.t[2:end]
     end
+
+    # An off-diagonal interaction whose mean field is the coefficient of a
+    # number operator: the density-assisted hopping
+    #   W n_A(r) a†_B(r) a_B(r+1) + h.c.
+    # with a complex amplitude W.
+    @testset "interaction with a diagonal mean field" begin
+        (μA, μB, t0, t1, V0, V1) = (0.3, -0.2, 0.6, 0.4, -0.8, 0.5)
+        (W, δ) = (0.25 - 0.15im, 0.2 + 0.1im)
+        unitcell = makeunitcell(reshape([1.0], (1, 1)); OrbitalType=Symbol)
+        addorbital!(unitcell, :A, FractCoord([0], [0.0]))
+        addorbital!(unitcell, :B, FractCoord([0], [0.5]))
+        ham = FullHamiltonian(unitcell)
+        addhopping!(ham, HoppingDiagonal(-μA, 1, [0]))
+        addhopping!(ham, HoppingDiagonal(-μB, 2, [0]))
+        addhopping!(ham, HoppingOffdiagonal(-t0, 1, 2, [0], [0]))
+        addhopping!(ham, HoppingOffdiagonal(-t1, 2, 1, [0], [1]))
+        addinteraction!(ham, InteractionDiagonal(V0, 1, 2, [0], [0]))
+        addinteraction!(ham, InteractionDiagonal(V1, 2, 1, [0], [1]))
+        addinteraction!(ham, InteractionOffdiagonal(W, 1, 2, 1, 2, [0], [0], [0], [1]))
+        addpairing!(ham, Pairing(δ, 1, 2, [0], [0]))
+        (n, T) = (6, 0.7)
+        solver = HFBSolver(ham, [n], T)
+        field = make_hfbfield(solver)
+        (amp, _) = loop(solver, field, 5000; tolerance=1e-14)
+        hint = make_hint(solver, amp)
+        # ρ(i, j, R) = <a†_j(R) a_i(0)> = conj(ρ(j, i, -R)),  t(i, j, R) = <a_j(R) a_i(0)> = -t(j, i, -R)
+        ρ(i, j, R) = haskey(hint.ρ, (i, j, R)) ? hint.ρ[i, j, R] : conj(hint.ρ[j, i, -R])
+        t(i, j, R) = haskey(hint.t, (i, j, R)) ? hint.t[i, j, R] : -hint.t[j, i, -R]
+        (nA, nB) = (real(ρ(:A, :A, [0])), real(ρ(:B, :B, [0])))
+        c0 = ρ(:B, :A, [0])       # <a†_A(r) a_B(r)>
+        c1 = ρ(:A, :B, [-1])      # <a†_B(r) a_A(r+1)>
+        cB = ρ(:B, :B, [-1])      # <a†_B(r) a_B(r+1)>
+        cA = ρ(:B, :A, [-1])      # <a†_A(r) a_B(r+1)>
+        s0 = t(:A, :B, [0])       # <a_B(r) a_A(r)>
+        s1 = t(:B, :A, [1])       # <a_A(r+1) a_B(r)>
+        sW = t(:A, :B, [1])       # <a_B(r+1) a_A(r)>
+        # <a† b† c d> = <a† b†> <c d> - <a† c> <b† d> + <a† d> <b† c>
+        expected = (-μA * nA - μB * nB - 2t0 * real(c0) - 2t1 * real(c1)
+                    + V0 * (nA * nB - abs2(c0) + abs2(s0))
+                    + V1 * (nA * nB - abs2(c1) + abs2(s1))
+                    + 2 * real(W * (conj(s0) * sW - cA * conj(c0) + nA * cB))
+                    + 2 * real(δ * conj(s0)))
+        (E, _, _) = hfbgrandpotential(solver, field)
+        @test isapprox(E / n, expected; atol=1e-9)
+        @test all(x -> abs(x) > 1e-3, (nA, nB, c0, c1, cA, cB, s0, s1, sW))
+        @test abs(imag(cB)) > 1e-3
+        # coefficient of a†_A a_A
+        ΓAA = only(Γ for ((_, a, b, r, _), Γ) in zip(solver.hfbcomputer.Γ_registry, field.Γ)
+                   if (a, b) == (1, 1) && iszero(r))
+        @test isapprox(ΓAA, (V0 + V1) * nB + 2 * real(W * cB); atol=1e-9)
+    end
 end

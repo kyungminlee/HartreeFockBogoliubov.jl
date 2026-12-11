@@ -229,16 +229,36 @@ function _latticevectors(x)
     return Matrix{Float64}(hcat([Vector{Float64}(v) for v in lv]...))
 end
 
+# The dictionary of an interaction or pairing term does not hold the particle
+# statistics, which its constructor needs (two bosons may sit on the same
+# orbital). A term inside a Hamiltonian is built with the statistics of that
+# Hamiltonian, and a term on its own as a fermionic one.
+_interactiondiagonal(d, statistics=_statistics(d)) = Spec.InteractionDiagonal(
+    objectify(d["amplitude"]), objectify(d["i"]), objectify(d["j"]),
+    _ints(d["Ri"]), _ints(d["Rj"]); statistics=statistics)
+
+_interactionoffdiagonal(d, statistics=_statistics(d)) = Spec.InteractionOffdiagonal(
+    objectify(d["amplitude"]),
+    objectify(d["i"]), objectify(d["j"]), objectify(d["k"]), objectify(d["l"]),
+    _ints(d["Ri"]), _ints(d["Rj"]), _ints(d["Rk"]), _ints(d["Rl"]); statistics=statistics)
+
+_pairing(d, statistics=_statistics(d)) = Spec.Pairing(
+    objectify(d["amplitude"]), objectify(d["i"]), objectify(d["j"]),
+    _ints(d["Ri"]), _ints(d["Rj"]); statistics=statistics)
+
+_pairings(d) = Spec.Pairing[_pairing(x, _statistics(d)) for x in get(d, "pairings", [])]
+
 function _fullhamiltonian(d)
     unitcell = objectify(d["unitcell"])
+    statistics = _statistics(d)
     return Spec.FullHamiltonian{eltype(unitcell.orbitals).parameters[1]}(
         unitcell,
         Spec.HoppingDiagonal[objectify(get(d, "hoppings_diagonal", []))...],
         Spec.HoppingOffdiagonal[objectify(get(d, "hoppings_offdiagonal", []))...],
-        Spec.InteractionDiagonal[objectify(get(d, "interactions_diagonal", []))...],
-        Spec.InteractionOffdiagonal[objectify(get(d, "interactions_offdiagonal", []))...],
-        Spec.Pairing[objectify(get(d, "pairings", []))...],
-        _statistics(d))
+        Spec.InteractionDiagonal[_interactiondiagonal(x, statistics) for x in get(d, "interactions_diagonal", [])],
+        Spec.InteractionOffdiagonal[_interactionoffdiagonal(x, statistics) for x in get(d, "interactions_offdiagonal", [])],
+        _pairings(d),
+        statistics)
 end
 
 const DICTHANDLER = Dict(
@@ -262,16 +282,9 @@ const DICTHANDLER = Dict(
     "HoppingOffdiagonal" => d -> Spec.HoppingOffdiagonal(
         objectify(d["amplitude"]), objectify(d["i"]), objectify(d["j"]),
         _ints(d["Ri"]), _ints(d["Rj"])),
-    "InteractionDiagonal" => d -> Spec.InteractionDiagonal(
-        objectify(d["amplitude"]), objectify(d["i"]), objectify(d["j"]),
-        _ints(d["Ri"]), _ints(d["Rj"])),
-    "InteractionOffdiagonal" => d -> Spec.InteractionOffdiagonal(
-        objectify(d["amplitude"]),
-        objectify(d["i"]), objectify(d["j"]), objectify(d["k"]), objectify(d["l"]),
-        _ints(d["Ri"]), _ints(d["Rj"]), _ints(d["Rk"]), _ints(d["Rl"])),
-    "Pairing" => d -> Spec.Pairing(
-        objectify(d["amplitude"]), objectify(d["i"]), objectify(d["j"]),
-        _ints(d["Ri"]), _ints(d["Rj"])),
+    "InteractionDiagonal" => d -> _interactiondiagonal(d),
+    "InteractionOffdiagonal" => d -> _interactionoffdiagonal(d),
+    "Pairing" => d -> _pairing(d),
     "FullHamiltonian" => _fullhamiltonian,
     "Hamiltonian" => _fullhamiltonian,    # name used before FullHamiltonian
     "HoppingMeanField" => d -> begin
@@ -294,7 +307,7 @@ const DICTHANDLER = Dict(
                                   hoppings_offdiagonal,
                                   particle_hole_interactions,
                                   particle_particle_interactions,
-                                  Spec.Pairing[objectify(get(d, "pairings", []))...];
+                                  _pairings(d);
                                   statistics=_statistics(d))
     end,
 
@@ -303,7 +316,7 @@ const DICTHANDLER = Dict(
         hoppings_diagonal = Spec.HoppingDiagonal[objectify(d["hoppings_diagonal"])...]
         hoppings_offdiagonal = Spec.HoppingOffdiagonal[objectify(d["hoppings_offdiagonal"])...]
         temperature = d["temperature"]
-        pairings = Spec.Pairing[objectify(get(d, "pairings", []))...]
+        pairings = _pairings(d)
         comp = HFB.HFBComputer(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature;
                                pairings=pairings, statistics=_statistics(d))
         comp.ρ_registry = HFB.CollectRow[objectify(d["rho_registry"])...]

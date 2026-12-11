@@ -77,6 +77,85 @@ function chain_solution(μ, t, V, δ, n, T)
     return (solver, field, amp)
 end
 
+# Single-band Bose-Hubbard chain with a fixed on-site pairing:
+#   Σ_r [ -t (b†(r) b(r+1) + h.c.) - μ n(r) + (U/2) n(r) (n(r) - 1) + δ b†(r) b†(r) + conj(δ) b(r) b(r) ]
+# The on-site interaction is (U/2) b† b† b b, an InteractionDiagonal of amplitude U/2.
+function make_bosehubbard(μ::Real, t::Real, U::Real, δ::Number)
+    unitcell = makeunitcell(reshape([1.0], (1, 1)); OrbitalType=Symbol)
+    addorbital!(unitcell, :A, FractCoord([0], [0.0]))
+    ham = FullHamiltonian(unitcell; statistics=Bosonic())
+    addhopping!(ham, hoppingbycarte(unitcell, -μ, :A, [0.0]))
+    addhopping!(ham, hoppingbycarte(unitcell, -t, :A, :A, [0.0], [1.0]))
+    addinteraction!(ham, interactionbycarte(unitcell, U / 2, :A, :A, [0.0], [0.0]; statistics=Bosonic()))
+    addpairing!(ham, pairingbycarte(unitcell, δ, :A, :A, [0.0], [0.0]; statistics=Bosonic()))
+    return ham
+end
+
+# Selfconsistent solution of the Bose-Hubbard chain, by iteration of the two
+# numbers ρ = <b†(r) b(r)> and s = <b(r) b(r)>. The Wick decomposition
+#   (U/2) b† b† b b  →  2Uρ b† b + (U/2) (s b† b† + conj(s) b b)
+# gives, in momentum space,
+#   Σ_k ξ(k) b†(k) b(k) + (1/2) Σ_k [D b†(k) b†(-k) + conj(D) b(-k) b(k)]
+# with
+#   ξ(k) = -2t cos(k) - μ + 2Uρ,   D = 2δ + U s,   E(k) = sqrt(ξ(k)² - |D|²)
+#   ρ = (1/N) Σ_k [ξ(k)/E(k) coth(E(k)/2T) - 1] / 2
+#   s = (1/N) Σ_k [-D / (2E(k)) coth(E(k)/2T)]
+function bosehubbard_bruteforce(μ, t, U, δ, ks, T; maxiter=5000, tol=1e-14)
+    (ρ, s) = (0.1, 0.0im)
+    for iter in 1:maxiter
+        (ρnew, snew) = (0.0, 0.0im)
+        D = 2δ + U * s
+        for k in ks
+            ξ = -2t * cos(k) - μ + 2U * ρ
+            E = sqrt(ξ^2 - abs2(D))
+            c = bose_coth(E, T)
+            ρnew += (ξ / E * c - 1) / 2
+            snew += -D / (2E) * c
+        end
+        (ρnew, snew) = (ρnew, snew) ./ length(ks)
+        change = max(abs(ρnew - ρ), abs(snew - s))
+        (ρ, s) = (ρnew, snew)
+        change < tol && break
+    end
+    return (ρ, s)
+end
+
+function bosehubbard_solution(μ, t, U, δ, n, T)
+    solver = HFBSolver(make_bosehubbard(μ, t, U, δ), [n], T)
+    field = make_hfbfield(solver)
+    (amp, _) = loop(solver, field, 5000; tolerance=1e-14)
+    return (solver, field, amp)
+end
+
+# Two orbitals A (index 1) and B (index 2) per unit cell, with every kind of
+# term which has two operators on the same orbital:
+#   Σ_r [ -μA n_A - μB n_B - t0 (b†_A(r) b_B(r) + h.c.) - t1 (b†_B(r) b_A(r+1) + h.c.) ]
+#   + Σ_r [ uA b†_A b†_A b_A b_A + uB b†_B b†_B b_B b_B ]
+#   + Σ_r [ V0 b†_A(r) b†_B(r) b_B(r) b_A(r) + V1 b†_B(r) b†_A(r+1) b_A(r+1) b_B(r) ]
+#   + Σ_r [ J b†_A b†_A b_B b_B + W b†_A b†_A b_A b_B + h.c. ]
+#   + Σ_r [ δA b†_A b†_A + δB b†_B b†_B + δAB b†_A b†_B + h.c. ]
+function make_bosesameorbital(; μA=-3.0, μB=-3.5, t0=0.6, t1=0.4, uA=0.35, uB=0.25, V0=0.3, V1=0.2,
+                              J=0.15 + 0.1im, W=0.1 - 0.05im, δA=0.2 + 0.1im, δB=-0.1 + 0.15im, δAB=0.1 - 0.2im)
+    unitcell = makeunitcell(reshape([1.0], (1, 1)); OrbitalType=Symbol)
+    addorbital!(unitcell, :A, FractCoord([0], [0.0]))
+    addorbital!(unitcell, :B, FractCoord([0], [0.5]))
+    ham = FullHamiltonian(unitcell; statistics=Bosonic())
+    addhopping!(ham, HoppingDiagonal(-μA, 1, [0]))
+    addhopping!(ham, HoppingDiagonal(-μB, 2, [0]))
+    addhopping!(ham, HoppingOffdiagonal(-t0, 1, 2, [0], [0]))
+    addhopping!(ham, HoppingOffdiagonal(-t1, 2, 1, [0], [1]))
+    addinteraction!(ham, InteractionDiagonal(uA, 1, 1, [0], [0]; statistics=Bosonic()))
+    addinteraction!(ham, InteractionDiagonal(uB, 2, 2, [0], [0]; statistics=Bosonic()))
+    addinteraction!(ham, InteractionDiagonal(V0, 1, 2, [0], [0]; statistics=Bosonic()))
+    addinteraction!(ham, InteractionDiagonal(V1, 2, 1, [0], [1]; statistics=Bosonic()))
+    addinteraction!(ham, InteractionOffdiagonal(J, 1, 1, 2, 2, [0], [0], [0], [0]; statistics=Bosonic()))
+    addinteraction!(ham, InteractionOffdiagonal(W, 1, 1, 1, 2, [0], [0], [0], [0]; statistics=Bosonic()))
+    addpairing!(ham, Pairing(δA, 1, 1, [0], [0]; statistics=Bosonic()))
+    addpairing!(ham, Pairing(δB, 2, 2, [0], [0]; statistics=Bosonic()))
+    addpairing!(ham, Pairing(δAB, 1, 2, [0], [0]; statistics=Bosonic()))
+    return ham
+end
+
 @testset "Bosonic" begin
     @testset "statistics" begin
         @test Fermionic() isa ParticleStatistics
@@ -107,9 +186,30 @@ end
         @test InteractionOffdiagonal(0.5, 2, 1, 1, 2, [0], [0], [1], [1]; statistics=Bosonic()).amplitude == 0.5
         @test HFB.PairingMeanField(0.5, (2, 1, [1]), (1, 2, [0])).amplitude == -0.5
         @test HFB.PairingMeanField(0.5, (2, 1, [1]), (1, 2, [0]); statistics=Bosonic()).amplitude == 0.5
-        # two bosons on the same orbital are not supported
-        @test_throws ArgumentError InteractionDiagonal(1.0, 1, 1, [0], [0]; statistics=Bosonic())
-        @test_throws ArgumentError Pairing(1.0, 1, 1, [0], [0]; statistics=Bosonic())
+        # two bosons on the same orbital are allowed, two fermions are not
+        ib = InteractionDiagonal(1.0, 1, 1, [0], [0]; statistics=Bosonic())
+        @test (ib.amplitude, ib.i, ib.j, ib.Ri, ib.Rj) == (1.0, 1, 1, [0], [0])
+        pb = Pairing(0.5im, 1, 1, [0], [0]; statistics=Bosonic())
+        @test (pb.amplitude, pb.i, pb.j, pb.Ri, pb.Rj) == (0.5im, 1, 1, [0], [0])
+        ob = InteractionOffdiagonal(0.5im, 2, 2, 1, 1, [0], [0], [0], [0]; statistics=Bosonic())
+        @test (ob.amplitude, ob.i, ob.j, ob.k, ob.l) == (-0.5im, 1, 1, 2, 2)
+        ob = InteractionOffdiagonal(0.5, 1, 1, 2, 1, [0], [0], [0], [0]; statistics=Bosonic())
+        @test (ob.amplitude, ob.i, ob.j, ob.k, ob.l) == (0.5, 1, 1, 1, 2)
+        @test_throws ArgumentError InteractionOffdiagonal(0.5, 1, 1, 1, 1, [0], [0], [0], [0]; statistics=Bosonic())
+        @test_throws ArgumentError InteractionDiagonal(1.0, 1, 1, [0], [0])
+        @test_throws ArgumentError InteractionDiagonal(1.0, 1, 1, [0], [0]; statistics=Fermionic())
+        @test_throws ArgumentError Pairing(1.0, 1, 1, [0], [0])
+        @test_throws ArgumentError Pairing(1.0, 1, 1, [0], [0]; statistics=Fermionic())
+        @test_throws ArgumentError InteractionOffdiagonal(0.5, 1, 1, 2, 3, [0], [0], [0], [0])
+        @test_throws ArgumentError InteractionOffdiagonal(0.5, 1, 2, 3, 3, [0], [0], [0], [0]; statistics=Fermionic())
+        unitcell = makeunitcell(reshape([1.0], (1, 1)); OrbitalType=Symbol)
+        addorbital!(unitcell, :A, FractCoord([0], [0.0]))
+        @test interactionbycarte(unitcell, 1.0, :A, :A, [0.0], [0.0]; statistics=Bosonic()).j == 1
+        @test pairingbycarte(unitcell, 1.0, :A, :A, [0.0], [0.0]; statistics=Bosonic()).j == 1
+        @test interactionbycarte(unitcell, 1.0, :A, :A, :A, :A, [0.0], [0.0], [1.0], [1.0]; statistics=Bosonic()).Rl == [1]
+        @test_throws ArgumentError interactionbycarte(unitcell, 1.0, :A, :A, [0.0], [0.0])
+        @test_throws ArgumentError pairingbycarte(unitcell, 1.0, :A, :A, [0.0], [0.0])
+        @test_throws ArgumentError interactionbycarte(unitcell, 1.0, :A, :A, :A, :A, [0.0], [0.0], [1.0], [1.0])
     end
 
     @testset "boseeinstein" begin
@@ -354,6 +454,233 @@ end
         @test isapprox(dΩdμ, -N; atol=1e-7)
         dΩdT = (solution(μ, T + h)[3] - solution(μ, T - h)[3]) / (2h)
         @test isapprox(dΩdT, -S / n; atol=1e-7)
+    end
+
+    @testset "same orbital: mean fields" begin
+        # v b† b† b b  →  Γ = 4 v ρ, Δ = v t
+        solver = HFBSolver(make_bosehubbard(-3.0, 1.0, 0.8, 0.0), [4], 0.5)
+        computer = solver.hfbcomputer
+        @test computer.ρ_registry == [(true, 1, 1, [0.0])]
+        @test computer.t_registry == [(false, 1, 1, [0.0])]
+        (isdiag, i, j, r, sources) = only(computer.Γ_registry)
+        @test (isdiag, i, j, r) == (true, 1, 1, [0.0])
+        @test all(src[1] == 1 for src in sources)
+        @test sum(src[2] for src in sources) ≈ 4 * 0.4
+        (isdiag, i, j, r, sources) = only(computer.Δ_registry)
+        @test (isdiag, i, j, r) == (false, 1, 1, [0.0])
+        @test sources == [(1, 0.4, false)]
+        # the diagonal of the pairing block is 2 Δ = 2 v t, and that of a fixed pairing is 2 δ
+        field = make_hfbfield(solver)
+        field.Γ[1] = 0.7
+        field.Δ[1] = 0.2 - 0.1im
+        H = make_hamiltonian(computer, field)([0.3])
+        @test H[1, 1] ≈ -2 * cos(0.3) + 3.0 + 0.7
+        @test H[2, 2] ≈ H[1, 1]
+        @test H[1, 2] ≈ 2 * (0.2 - 0.1im)
+        @test H[2, 1] ≈ conj(H[1, 2])
+        @test make_Deltamatrix(computer, field)([0.3]) ≈ fill(2 * (0.2 - 0.1im), 1, 1)
+        solver = HFBSolver(make_bosehubbard(-3.0, 1.0, 0.0, 0.3 + 0.1im), [4], 0.5)
+        @test make_pairingmatrix(solver.hfbcomputer)([0.3]) ≈ fill(2 * (0.3 + 0.1im), 1, 1)
+        # the mean fields from the amplitudes
+        solver = HFBSolver(make_bosehubbard(-3.0, 1.0, 0.8, 0.0), [4], 0.5)
+        amp = HFB.make_hfbamplitude(solver.hfbcomputer)
+        amp.ρ[1] = 0.3
+        amp.t[1] = 0.1 + 0.2im
+        field = make_hfbfield(solver.hfbcomputer, amp)
+        @test field.Γ ≈ [4 * 0.4 * 0.3]
+        @test field.Δ ≈ [0.4 * (0.1 + 0.2im)]
+
+        # pair hopping v b†_A b†_A b_B b_B + h.c. and v b†_A b†_A b_A b_B + h.c.
+        ham = make_bosesameorbital()
+        mf = HFBHamiltonian(ham)
+        gamma(target, source) = [(x.amplitude, x.star) for x in mf.particle_hole_interactions
+                                 if x.target == target && x.source == source]
+        delta(target, source) = [x.amplitude for x in mf.particle_particle_interactions
+                                 if x.target == target && x.source == source]
+        (J, W) = (0.15 + 0.1im, 0.1 - 0.05im)
+        # J: Γ_AB = 4 J ρ(B,A), Δ_AA = J t_BB, Δ_BB = conj(J) t_AA
+        @test gamma((1, 2, [0]), (1, 2, [0])) == [(0.3, false), (J, true), (J, true), (J, true), (J, true)]
+        @test delta((1, 1, [0]), (2, 2, [0])) == [J]
+        @test delta((2, 2, [0]), (1, 1, [0])) == [conj(J)]
+        # W: Γ_AA = 2 W ρ(B,A) + c.c., Γ_AB = 2 W ρ(A,A), Δ_AA = W t_AB, Δ_AB = conj(W) t_AA
+        @test gamma((1, 1, [0]), (1, 2, [0])) == [(W, true), (W, true), (conj(W), false), (conj(W), false)]
+        @test gamma((1, 2, [0]), (1, 1, [0])) == [(W, false), (W, false)]
+        @test delta((1, 1, [0]), (1, 2, [0])) == [W]
+        @test delta((1, 2, [0]), (1, 1, [0])) == [conj(W)]
+    end
+
+    @testset "same orbital: Bose-Hubbard chain" begin
+        (μ, t, U, n, T) = (-3.0, 1.0, 0.8, 12, 0.7)
+        ks = [2π * i / n for i in 0:n-1]
+        # no pairing: the anomalous amplitude stays zero
+        (solver, field, amp) = bosehubbard_solution(μ, t, U, 0.0, n, T)
+        hint = make_hint(solver, amp)
+        (ρ, s) = bosehubbard_bruteforce(μ, t, U, 0.0, ks, T)
+        @test ρ > 0.05
+        @test isapprox(hint.ρ[:A, :A, [0]], ρ; atol=1e-9)
+        @test hint.t[:A, :A, [0]] == 0
+        @test s == 0
+        # the Hartree-Fock shift is 2 U ρ, not U ρ
+        ρ0 = bosehubbard_bruteforce(μ, t, 0.0, 0.0, ks, T)[1]
+        @test abs(ρ - ρ0) > 1e-2
+        @test isapprox(only(field.Γ), 2U * ρ; atol=1e-9)
+
+        # with a fixed complex on-site pairing
+        for δ in [0.3, 0.2 - 0.25im]
+            (solver, field, amp) = bosehubbard_solution(μ, t, U, δ, n, T)
+            hint = make_hint(solver, amp)
+            (ρ, s) = bosehubbard_bruteforce(μ, t, U, δ, ks, T)
+            @test abs(s) > 1e-2
+            @test isapprox(hint.ρ[:A, :A, [0]], ρ; atol=1e-9)
+            @test isapprox(hint.t[:A, :A, [0]], s; atol=1e-9)
+            @test isapprox(only(field.Γ), 2U * ρ; atol=1e-9)
+            @test isapprox(only(field.Δ), U / 2 * s; atol=1e-9)
+            # energy per unit cell
+            (E, S, Ω) = hfbgrandpotential(solver, field)
+            hop = 0.0
+            D = 2δ + U * s
+            for k in ks
+                ξ = -2t * cos(k) - μ + 2U * ρ
+                Ek = sqrt(ξ^2 - abs2(D))
+                hop += (-2t * cos(k) - μ) * (ξ / Ek * bose_coth(Ek, T) - 1) / 2
+            end
+            expected = hop / n + U / 2 * (2ρ^2 + abs2(s)) + 2 * real(δ * conj(s))
+            @test isapprox(E / n, expected; atol=1e-9)
+        end
+        # zero temperature
+        (solver, field, amp) = bosehubbard_solution(μ, t, U, 0.2 - 0.25im, n, 0.0)
+        hint = make_hint(solver, amp)
+        (ρ, s) = bosehubbard_bruteforce(μ, t, U, 0.2 - 0.25im, ks, 0.0)
+        @test isapprox(hint.ρ[:A, :A, [0]], ρ; atol=1e-9)
+        @test isapprox(hint.t[:A, :A, [0]], s; atol=1e-9)
+    end
+
+    @testset "same orbital: thermodynamics" begin
+        (μ, t, U, δ, n, T) = (-3.0, 1.0, 0.8, 0.2 - 0.25im, 12, 0.7)
+        function solution(μ, T)
+            (sol, fld, amp) = bosehubbard_solution(μ, t, U, δ, n, T)
+            return (hfbgrandpotential(sol, fld)..., real(make_hint(sol, amp).ρ[:A, :A, [0]]), sol, fld)
+        end
+        (E, S, Ω, N, solver, field) = solution(μ, T)
+        @test N > 0.01 && S / n > 0.01
+        @test (E - T * S) / n ≈ Ω
+        (E2, S2, Ω2) = hfbfreeenergy(solver, field, next_hfbfield(solver, field))
+        @test (E2, S2, Ω2) == (E, S, Ω)
+        (_, _, Ω3) = HFB.hfbfreeenergy_naive(solver, field)
+        @test isapprox(Ω3, Ω; atol=1e-9)
+        # stationary at the selfconsistent solution
+        rng = MersenneTwister(11)
+        for trial in 1:3
+            perturbed = deepcopy(field)
+            perturbed.Γ .+= 1e-4 * randn(rng, length(field.Γ))
+            perturbed.Δ .+= 1e-4 * randn(rng, ComplexF64, length(field.Δ))
+            (_, _, Ωp) = hfbgrandpotential(solver, perturbed)
+            @test abs(Ωp - Ω) < 1e-6
+        end
+        h = 1e-4
+        dΩdμ = (solution(μ + h, T)[3] - solution(μ - h, T)[3]) / (2h)
+        @test isapprox(dΩdμ, -N; atol=1e-7)
+        dΩdT = (solution(μ, T + h)[3] - solution(μ, T - h)[3]) / (2h)
+        @test isapprox(dΩdT, -S / n; atol=1e-7)
+    end
+
+    @testset "same orbital: Wick factors" begin
+        (μA, μB, t0, t1, uA, uB, V0, V1) = (-3.0, -3.5, 0.6, 0.4, 0.35, 0.25, 0.3, 0.2)
+        (J, W, δA, δB, δAB) = (0.15 + 0.1im, 0.1 - 0.05im, 0.2 + 0.1im, -0.1 + 0.15im, 0.1 - 0.2im)
+        (n, T) = (6, 0.7)
+        solver = HFBSolver(make_bosesameorbital(), [n], T)
+        field = make_hfbfield(solver)
+        (amp, _) = loop(solver, field, 5000; tolerance=1e-14)
+        hint = make_hint(solver, amp)
+        # ρ(i, j, R) = <b†_j(R) b_i(0)> = conj(ρ(j, i, -R)),  t(i, j, R) = <b_j(R) b_i(0)> = t(j, i, -R)
+        ρ(i, j, R) = haskey(hint.ρ, (i, j, R)) ? hint.ρ[i, j, R] : conj(hint.ρ[j, i, -R])
+        s(i, j, R) = haskey(hint.t, (i, j, R)) ? hint.t[i, j, R] : hint.t[j, i, -R]
+        (nA, nB) = (real(ρ(:A, :A, [0])), real(ρ(:B, :B, [0])))
+        c0 = ρ(:B, :A, [0])       # <b†_A(r) b_B(r)>
+        c1 = ρ(:A, :B, [-1])      # <b†_B(r) b_A(r+1)>
+        (sA, sB) = (s(:A, :A, [0]), s(:B, :B, [0]))
+        s0 = s(:A, :B, [0])       # <b_B(r) b_A(r)>
+        s1 = s(:B, :A, [1])       # <b_A(r+1) b_B(r)>
+        # <a† b† c d> = <a† b†> <c d> + <a† c> <b† d> + <a† d> <b† c>
+        expected = (-μA * nA - μB * nB - 2t0 * real(c0) - 2t1 * real(c1)
+                    + uA * (2nA^2 + abs2(sA)) + uB * (2nB^2 + abs2(sB))
+                    + V0 * (nA * nB + abs2(c0) + abs2(s0))
+                    + V1 * (nA * nB + abs2(c1) + abs2(s1))
+                    + 2 * real(J * (conj(sA) * sB + 2 * c0^2))
+                    + 2 * real(W * (conj(sA) * s0 + 2 * nA * c0))
+                    + 2 * real(δA * conj(sA)) + 2 * real(δB * conj(sB)) + 2 * real(δAB * conj(s0)))
+        (E, S, Ω) = hfbgrandpotential(solver, field)
+        @test isapprox(E / n, expected; atol=1e-9)
+        (E2, _, _) = hfbfreeenergy(solver, field, next_hfbfield(solver, field))
+        @test isapprox(E2 / n, expected; atol=1e-9)
+        # every amplitude is at work
+        @test all(x -> abs(x) > 1e-3, (nA, nB, c0, c1, sA, sB, s0, s1))
+        @test all(x -> abs(imag(x)) > 1e-4, (c0, sA, sB, s0))
+        # the mean fields, from the same contractions
+        Γof(i, j) = only(Γ for ((_, a, b, r, _), Γ) in zip(solver.hfbcomputer.Γ_registry, field.Γ)
+                         if (a, b) == (i, j) && r[1] >= 0)
+        Δof(i, j) = only(Δ for ((_, a, b, r, _), Δ) in zip(solver.hfbcomputer.Δ_registry, field.Δ)
+                         if (a, b) == (i, j) && r[1] >= 0)
+        # coefficient of b†_A b_A
+        @test isapprox(Γof(1, 1), 4uA * nA + (V0 + V1) * nB + 2 * real(2W * c0); atol=1e-9)
+        # coefficient of b†_B b_B
+        @test isapprox(Γof(2, 2), 4uB * nB + (V0 + V1) * nA; atol=1e-9)
+        # coefficient of b†_A(r) b_B(r)
+        @test isapprox(Γof(1, 2), V0 * conj(c0) + 4J * c0 + 2W * nA; atol=1e-9)
+        # coefficients of b†_A b†_A, b†_B b†_B and b†_A(r) b†_B(r)
+        @test isapprox(Δof(1, 1), uA * sA + J * sB + W * s0; atol=1e-9)
+        @test isapprox(Δof(2, 2), uB * sB + conj(J) * sA; atol=1e-9)
+        @test isapprox(Δof(1, 2), V0 * s0 + conj(W) * sA; atol=1e-9)
+    end
+
+    @testset "same orbital: simplify and IO" begin
+        ham = make_bosesameorbital()
+        addinteraction!(ham, InteractionDiagonal(0.05, 1, 1, [0], [0]; statistics=Bosonic()))
+        addpairing!(ham, Pairing(0.05, 1, 1, [0], [0]; statistics=Bosonic()))
+        addinteraction!(ham, InteractionOffdiagonal(0.05, 1, 1, 2, 2, [0], [0], [0], [0]; statistics=Bosonic()))
+        simple = simplify(ham)
+        @test simple.statistics == Bosonic()
+        @test length(simple.interactions_diagonal) == 4
+        @test length(simple.interactions_offdiagonal) == 2
+        @test length(simple.pairings) == 3
+        @test simple.interactions_diagonal[1].amplitude ≈ 0.4
+        @test simple.interactions_offdiagonal[1].amplitude ≈ 0.2 + 0.1im
+        @test simple.pairings[1].amplitude ≈ 0.25 + 0.1im
+        @test (simple.pairings[1].i, simple.pairings[1].j, simple.pairings[1].Rj) == (1, 1, [0])
+
+        ham = make_bosesameorbital()
+        solver = HFBSolver(ham, [4], 0.7)
+        field = make_hfbfield(solver)
+        (amp, _) = loop(solver, field, 5000; tolerance=1e-14)
+        for conv in (identity, viajson, viayaml)
+            ham2 = objectify(conv(dictify(ham)))
+            @test ham2.statistics == Bosonic()
+            for name in (:interactions_diagonal, :interactions_offdiagonal, :pairings)
+                (terms, terms2) = (getfield(ham, name), getfield(ham2, name))
+                @test length(terms) == length(terms2)
+                @test all(typeof(x) == typeof(y) && x ≂ y for (x, y) in zip(terms, terms2))
+            end
+            @test roundtrips(ham)
+            @test roundtrips(solver.hfbhamiltonian)
+            @test roundtrips(solver.hfbcomputer)
+            @test objectify(conv(dictify(solver.hfbhamiltonian))).pairings[1].j == 1
+            @test objectify(conv(dictify(solver.hfbcomputer))).pairings[1].j == 1
+            solver2 = objectify(conv(dictify(solver)))
+            field2 = objectify(conv(dictify(field)))
+            next = next_hfbamplitude(solver2, field2)
+            @test isapprox(next.ρ, amp.ρ; atol=1e-10) && isapprox(next.t, amp.t; atol=1e-10)
+            @test hfbgrandpotential(solver2, field2)[3] ≈ hfbgrandpotential(solver, field)[3]
+            # the same data read as fermionic is refused
+            fermionic = conv(dictify(ham))
+            fermionic["statistics"] = "Fermionic"
+            @test_throws ArgumentError objectify(fermionic)
+            # a term on its own carries no statistics, and is read as fermionic
+            @test_throws ArgumentError objectify(conv(dictify(ham.interactions_diagonal[1])))
+            @test_throws ArgumentError objectify(conv(dictify(ham.pairings[1])))
+            @test objectify(conv(dictify(ham.interactions_diagonal[3]))) ≂ ham.interactions_diagonal[3]
+        end
+        dump2str(f, args...) = (io = IOBuffer(); f(io, args...); String(take!(io)))
+        @test occursin("Statistics: Bosonic", dump2str(dumpall, solver))
     end
 
     @testset "no condensate" begin

@@ -156,7 +156,7 @@ solver = HFBSolver(hamiltonian, [16], 0.1)
 (hfbamplitude, hfbfield) = loop(solver, make_hfbfield(solver), 1000; tolerance=1E-10)
 (E, S, Ω) = hfbgrandpotential(solver, hfbfield)
 ```
-The statistics is stored in the Hamiltonian (`hamiltonian.statistics`), from which `HFBHamiltonian`, `HFBComputer`, and `HFBSolver` take it; it is kept by `simplify`, by `squarify`, and by `dictify`/`objectify` (data written without it is read as fermionic). The terms do not store it. The constructors of `Pairing`, `InteractionDiagonal`, and `InteractionOffdiagonal`, and `pairingbycarte` and `interactionbycarte` put the orbitals of a term in a fixed order, and need the keyword `statistics` to know the sign of the reordering: without it they apply the fermionic sign.
+The statistics is stored in the Hamiltonian (`hamiltonian.statistics`), from which `HFBHamiltonian`, `HFBComputer`, and `HFBSolver` take it; it is kept by `simplify`, by `squarify`, and by `dictify`/`objectify` (data written without it is read as fermionic). The terms do not store it. The constructors of `Pairing`, `InteractionDiagonal`, and `InteractionOffdiagonal`, and `pairingbycarte` and `interactionbycarte` put the orbitals of a term in a fixed order, and need the keyword `statistics` to know the sign of the reordering: without it they apply the fermionic sign, and refuse a term with two creation (or two annihilation) operators on the same orbital, which is allowed for bosons only. For the same reason `objectify` reads the terms of a `FullHamiltonian`, an `HFBHamiltonian`, or an `HFBComputer` with the statistics of that object, and a term given on its own as a fermionic one.
 
 The same functions are then used as for fermions, with the following differences.
 
@@ -168,6 +168,23 @@ The same functions are then used as for fermions, with the following differences
   \Delta_{12} = V t_{12},
   ```
   where ``\zeta = -1`` for fermions and ``\zeta = +1`` for bosons: the direct (Hartree) and pairing terms are the same, and the exchange (Fock) term has the opposite sign. The pairing field is symmetric, ``\Delta_{21} = \zeta \Delta_{12}``, as is ``t``.
+- **Two bosons on the same orbital.** The two orbitals of a bosonic interaction or pairing may be one and the same. Such a term is the general expression with the orbitals set equal, without any additional factor: an `InteractionDiagonal` of amplitude ``v`` on the orbital 1 is ``v b_{1}^{\dagger} b_{1}^{\dagger} b_{1} b_{1} = v n_{1} (n_{1} - 1)``, so that the on-site interaction ``\frac{U}{2} n (n - 1)`` of the Bose-Hubbard model has the amplitude ``U/2``:
+  ```julia
+  addinteraction!(hamiltonian,
+                  interactionbycarte(unitcell, U/2, :A, :A, [0.0], [0.0]; statistics=Bosonic()))
+  ```
+  Likewise a `Pairing` of amplitude ``\delta`` is ``\delta b_{1}^{\dagger} b_{1}^{\dagger} + \delta^{*} b_{1} b_{1}``, and an `InteractionOffdiagonal` may have ``i = j`` and/or ``k = l``, as in the pair hopping ``v b_{1}^{\dagger} b_{1}^{\dagger} b_{2} b_{2} + v^{*} b_{2}^{\dagger} b_{2}^{\dagger} b_{1} b_{1}``. The mean fields follow from the same decomposition; the direct and the exchange contractions now both contribute to ``\Gamma_{11}``, each of them twice. For ``v b_{1}^{\dagger} b_{1}^{\dagger} b_{1} b_{1}``,
+  ```math
+  \Gamma_{11} = 4 v \rho_{11}, \quad
+  \Delta_{11} = v t_{11},
+  ```
+  i.e. the mean-field Hamiltonian is ``4 v \rho_{11} b_{1}^{\dagger} b_{1} + v (t_{11} b_{1}^{\dagger} b_{1}^{\dagger} + t_{11}^{*} b_{1} b_{1})``, and the energy is ``v (2 \rho_{11}^{2} + |t_{11}|^{2})``. With ``v = U/2``, the Hartree-Fock shift of the Bose-Hubbard model is ``2 U \rho``. For the pair hopping,
+  ```math
+  \Gamma_{12} = 4 v \rho_{21}, \quad
+  \Delta_{11} = v t_{22}, \quad
+  \Delta_{22} = v^{*} t_{11}.
+  ```
+  Since ``\Delta_{11}`` (or ``\delta``) multiplies ``b_{1}^{\dagger} b_{1}^{\dagger}`` in the Hamiltonian, the diagonal element of the pairing block ``\Delta(k)`` of the matrix below is ``2 \Delta_{11}`` (or ``2 \delta``).
 - **Hamiltonian matrix.** In the basis ``(b_{k,1}, b_{-k,1}^{\dagger}, b_{k,2}, b_{-k,2}^{\dagger}, \ldots)``, the Hamiltonian is ``\frac{1}{2} \psi_{k}^{\dagger} H(k) \psi_{k}`` with the blocks
   ```math
   H(k) = \begin{pmatrix} h(k) & \Delta(k) \\ \Delta(k)^{\dagger} & \zeta h(-k)^{T} \end{pmatrix},
@@ -185,5 +202,4 @@ The same functions are then used as for fermions, with the following differences
 ### Limitations
 
 - **No condensate.** Only the normal and anomalous densities are treated; the expectation value ``\langle b \rangle`` is taken to be zero. When the Hartree-Fock-Bogoliubov Hamiltonian is not positive definite at some momentum of the grid (for example when the chemical potential is not below the bottom of the band, or when the pairing is too strong), the quasiparticle energies are not real and positive, which signals a condensate. The solver then throws an `ArgumentError` naming the momentum. This can also happen in the course of the self-consistency loop, if an iteration takes the mean field out of the stable region.
-- **No two bosons on the same orbital.** Interactions and pairings in which the two orbitals are one and the same, such as the on-site interaction ``\frac{U}{2} b^{\dagger} b^{\dagger} b b`` of the single-band Bose-Hubbard model, are not supported: the constructors of the terms throw an `ArgumentError`.
 - The linearized gap equation (`linearizedpairingkernel`) and `freeze` are defined for fermions only, and throw an `ArgumentError` for a bosonic Hamiltonian. The functions of `Topology` assume a fermionic Hamiltonian.

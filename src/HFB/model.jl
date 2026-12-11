@@ -245,7 +245,7 @@ function addinteraction!(model ::HFBHamiltonian{O},
     (i, j) = (specint.i, specint.j)
     (Ri, Rj) = (specint.Ri, specint.Rj)
     # Wick decomposition of v a†(i) a†(j) a(j) a(i), with ρ(i,j) = <a†(j) a(i)>
-    # and t(i,j) = <a(j) a(i)>, the orbitals i and j being different:
+    # and t(i,j) = <a(j) a(i)>:
     #
     #   v ρ(j,j) a†(i) a(i) + v ρ(i,i) a†(j) a(j)       (Hartree)
     #   + ζ v [ρ(i,j) a†(i) a(j) + h.c.]                (Fock)
@@ -255,11 +255,20 @@ function addinteraction!(model ::HFBHamiltonian{O},
     # reordering them past one another an odd number of times; the Fock
     # contraction <a†(j) a(i)> needs one exchange of a†(i) and a†(j), which
     # gives ζ = -1 for fermions and ζ = +1 for bosons.
+    #
+    # The same holds when i and j are one and the same orbital (bosons only),
+    #
+    #   v a†(i) a†(i) a(i) a(i)  →  4 v ρ(i,i) a†(i) a(i) + v [t(i,i) a†(i) a†(i) + h.c.]
+    #
+    # The target of the Fock term is then a diagonal element, which stands for
+    # a†(i) a(i) alone rather than for a†(i) a(j) + h.c., so that the Hermitian
+    # conjugate has to be counted explicitly.
     ζ = _exchangesign(model.statistics)
+    fock = ((i, Ri) == (j, Rj)) ? 2*ζ*v : ζ*v
     Γs = [
         HoppingMeanField( v, (i, i, Ri-Ri), (j, j, Rj-Rj)),
         HoppingMeanField( v, (j, j, Rj-Rj), (i, i, Ri-Ri)),
-        HoppingMeanField(ζ*v, (i, j, Rj-Ri), (i, j, Rj-Ri)),
+        HoppingMeanField(fock, (i, j, Rj-Ri), (i, j, Rj-Ri)),
     ]
     Δs = [
         PairingMeanField( v, (i, j, Rj-Ri), (i, j, Rj-Ri); statistics=model.statistics),
@@ -290,6 +299,15 @@ function addinteraction!(model ::HFBHamiltonian{O},
         HoppingMeanField(ζ*v, (j, k, Rk-Rj), (l, i, Ri-Rl)),
         HoppingMeanField( v, (j, l, Rl-Rj), (k, i, Ri-Rk)),
     ]
+    # A target which is a diagonal element stands for a†(i) a(i) alone
+    # rather than for a†(i) a(k) + h.c., so that the Hermitian conjugate,
+    # conj(v) ρ(j,l) a†(i) a(i) for the first term, is added explicitly.
+    for Γ in copy(Γs)
+        (a, b, Rab) = Γ.target
+        if a == b && iszero(Rab)
+            push!(Γs, HoppingMeanField{typeof(v)}(conj(Γ.amplitude), Γ.target, Γ.source, !Γ.star))
+        end
+    end
     Δs = [
         PairingMeanField( v, (i, j, Rj-Ri), (k, l, Rl-Rk); statistics=model.statistics),
         PairingMeanField( conj(v), (k, l, Rl-Rk), (i, j, Rj-Ri); statistics=model.statistics),
