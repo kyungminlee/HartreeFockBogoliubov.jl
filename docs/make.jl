@@ -3,7 +3,7 @@ using HartreeFockBogoliubov
 
 makedocs(
     modules=[HartreeFockBogoliubov],
-    doctest=false,
+    doctest=true,
     clean=true,
     checkdocs=:all,
     format=Documenter.HTML(prettyurls=!("local" in ARGS)),
