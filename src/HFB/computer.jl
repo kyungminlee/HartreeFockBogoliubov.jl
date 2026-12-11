@@ -433,7 +433,7 @@ end
 Return a generator of hopping matrix (which is a function of momentum)
 """
 function make_hoppingmatrix(computer::HFBComputer) ::Function
-    norb = numorbital(computer.unitcell)
+    norb = numorbitals(computer.unitcell)
     hk = Generator.hopping_inplace(computer.unitcell, computer.hoppings_diagonal, computer.hoppings_offdiagonal)
 
     function ret(momentum ::AbstractVector{Float64}) ::Matrix{ComplexF64}
@@ -452,7 +452,7 @@ Return a generator of Γ matrix (which is a function of momentum)
 """
 function make_Gammamatrix(computer::HFBComputer,
                           theΓs ::AbstractVector{<:Number}) ::Function
-    norb = numorbital(computer.unitcell)
+    norb = numorbitals(computer.unitcell)
     Γ_registry = deepcopy(computer.Γ_registry)
     Γs = Vector{ComplexF64}(theΓs)
     @assert(length(Γ_registry) == length(Γs))
@@ -494,7 +494,7 @@ Return a generator of Δ matrix (which is a function of momentum)
 """
 function make_Deltamatrix(computer::HFBComputer,
                           theΔs ::AbstractVector{<:Number}) ::Function
-    norb = numorbital(computer.unitcell)
+    norb = numorbitals(computer.unitcell)
     Δ_registry = deepcopy(computer.Δ_registry)
     Δs = Vector{ComplexF64}(theΔs)
     @assert(length(Δ_registry) == length(Δs))
@@ -529,7 +529,7 @@ Hamiltonian itself: its energy `Σ_ij P[i,j] conj(t[i,j])` counts in full,
 without the factor ½ of the mean-field terms.
 """
 function make_pairingmatrix(computer ::HFBComputer) ::Function
-    norb = numorbital(computer.unitcell)
+    norb = numorbitals(computer.unitcell)
     fixedpairings = fixedpairingrows(computer)
     function ret(momentum ::AbstractVector{Float64}) ::Matrix{ComplexF64}
         out = zeros(ComplexF64, (norb, norb))
@@ -556,7 +556,7 @@ matrix consists of the blocks `h(k) + Γ(k)`, `Δ(k)`, `Δ(k)†`, and `-(h(-k) 
 function make_hamiltonian(computer ::HFBComputer,
                           theΓs ::AbstractVector{<:Number},
                           theΔs ::AbstractVector{<:Number}) ::Function
-    norb = numorbital(computer.unitcell)
+    norb = numorbitals(computer.unitcell)
     hk = Generator.hopping_inplace(computer.unitcell, computer.hoppings_diagonal, computer.hoppings_offdiagonal)
     Γ_registry = deepcopy(computer.Γ_registry)
     Δ_registry = deepcopy(computer.Δ_registry)
@@ -654,7 +654,7 @@ given the eigenvalues and eigenvectors of the Hamiltonian at `k`.
 """
 function make_greencollector(computer::HFBComputer{O}) ::Function where {O}
     fermi = computer.fermi
-    norb = numorbital(computer.unitcell)
+    norb = numorbitals(computer.unitcell)
     ρ_registry = deepcopy(computer.ρ_registry)
     t_registry = deepcopy(computer.t_registry)
 

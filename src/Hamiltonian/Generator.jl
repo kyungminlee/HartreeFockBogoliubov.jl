@@ -14,7 +14,7 @@ using ..Spec
 """
 function hopping_inplace(uc ::UnitCell{O}, hop::HoppingDiagonal{R}) where {O, R<:Real}
     ndim = dimension(uc)
-    norb = numorbital(uc)
+    norb = numorbitals(uc)
     v = hop.amplitude
     i = hop.i
 
@@ -32,7 +32,7 @@ end
 """
 function hopping_inplace(uc ::UnitCell{O}, hop::HoppingOffdiagonal{C}) where {O, C<:Number}
     ndim = dimension(uc)
-    norb = numorbital(uc)
+    norb = numorbitals(uc)
     v = hop.amplitude
     (i, j) = (hop.i, hop.j)
     ri = fract2carte(uc, getorbitalcoord(uc, hop.i) + hop.Ri)
@@ -81,7 +81,7 @@ end
 function hopping_inplace(uc ::UnitCell{O},
                          hops ::AbstractVector{HoppingDiagonal}) where {O}
     ndim = dimension(uc)
-    norb = numorbital(uc)
+    norb = numorbitals(uc)
     hops_diag = Tuple{Float64, Int}[]
 
     for hop in hops
@@ -107,7 +107,7 @@ end
 function hopping_inplace(uc ::UnitCell{O},
                          hops ::AbstractVector{HoppingOffdiagonal}) where {O}
     ndim = dimension(uc)
-    norb = numorbital(uc)
+    norb = numorbitals(uc)
     hops_offdiag = Tuple{ComplexF64, Int, Int, Vector{Float64}}[]
 
     for hop in hops
@@ -140,7 +140,7 @@ function hopping_inplace(uc ::UnitCell{O},
                          the_hops_diag ::AbstractVector{HoppingDiagonal},
                          the_hops_offdiag ::AbstractVector{HoppingOffdiagonal}) where {O}
     ndim = dimension(uc)
-    norb = numorbital(uc)
+    norb = numorbitals(uc)
     hops_diag = Tuple{Float64, Int}[]
     hops_offdiag = Tuple{ComplexF64, Int, Int, Vector{Float64}}[]
 

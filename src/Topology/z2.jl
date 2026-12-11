@@ -40,7 +40,7 @@ function z2index(uc::UnitCell{O},
                  ) where {O}
 
     squareuc = squarify(uc)
-    norb = numorbital(squareuc)
+    norb = numorbitals(squareuc)
     @assert(mod(norb, 2) == 0)
     hkgen = Generator.hopping_inplace(squareuc, hops)
 

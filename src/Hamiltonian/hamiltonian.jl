@@ -60,7 +60,7 @@ end
 function addhopping!(hamiltonian ::FullHamiltonian{O},
                      hopping ::HoppingDiagonal{R};
                      tol::Real=eps(Float64)) where {O, R<:Real}
-    @assert(1 <= hopping.i <= numorbital(hamiltonian.unitcell),
+    @assert(1 <= hopping.i <= numorbitals(hamiltonian.unitcell),
             "orbital $(hopping.i) not defined in unit cell")
     if abs(hopping.amplitude) > tol
         push!(hamiltonian.hoppings_diagonal, hopping)
@@ -78,9 +78,9 @@ end
 function addhopping!(hamiltonian ::FullHamiltonian{O},
                      hopping ::HoppingOffdiagonal{C};
                      tol ::Real=eps(Float64)) where {O, C<:Number}
-    @assert(1 <= hopping.i <= numorbital(hamiltonian.unitcell),
+    @assert(1 <= hopping.i <= numorbitals(hamiltonian.unitcell),
             "orbital $(hopping.i) not defined in unit cell")
-    @assert(1 <= hopping.j <= numorbital(hamiltonian.unitcell),
+    @assert(1 <= hopping.j <= numorbitals(hamiltonian.unitcell),
             "orbital $(hopping.j) not defined in unit cell")
     if abs(hopping.amplitude) > tol
         push!(hamiltonian.hoppings_offdiagonal, hopping)
@@ -100,9 +100,9 @@ Add the anomalous term `Δ c†(i) c†(j) + h.c.` to the Hamiltonian.
 function addpairing!(hamiltonian ::FullHamiltonian{O},
                      pairing ::Pairing{C};
                      tol ::Real=eps(Float64)) where {O, C<:Number}
-    @assert(1 <= pairing.i <= numorbital(hamiltonian.unitcell),
+    @assert(1 <= pairing.i <= numorbitals(hamiltonian.unitcell),
             "orbital $(pairing.i) not defined in unit cell")
-    @assert(1 <= pairing.j <= numorbital(hamiltonian.unitcell),
+    @assert(1 <= pairing.j <= numorbitals(hamiltonian.unitcell),
             "orbital $(pairing.j) not defined in unit cell")
     if abs(pairing.amplitude) > tol
         push!(hamiltonian.pairings, pairing)
@@ -120,9 +120,9 @@ end
 function addinteraction!(hamiltonian ::FullHamiltonian{O},
                          interaction ::InteractionDiagonal{R};
                          tol ::Real=eps(Float64)) where {O, R<:Real}
-    @assert(1 <= interaction.i <= numorbital(hamiltonian.unitcell),
+    @assert(1 <= interaction.i <= numorbitals(hamiltonian.unitcell),
             "orbital $(interaction.i) not defined in unit cell")
-    @assert(1 <= interaction.j <= numorbital(hamiltonian.unitcell),
+    @assert(1 <= interaction.j <= numorbitals(hamiltonian.unitcell),
             "orbital $(interaction.j) not defined in unit cell")
     if abs(interaction.amplitude) > tol
         push!(hamiltonian.interactions_diagonal, interaction)
@@ -140,13 +140,13 @@ end
 function addinteraction!(hamiltonian ::FullHamiltonian{O},
                          interaction::InteractionOffdiagonal{C};
                          tol=eps(Float64)) where {O, C<:Number}
-    @assert(1 <= interaction.i <= numorbital(hamiltonian.unitcell),
+    @assert(1 <= interaction.i <= numorbitals(hamiltonian.unitcell),
             "orbital $(interaction.i) not defined in unit cell")
-    @assert(1 <= interaction.j <= numorbital(hamiltonian.unitcell),
+    @assert(1 <= interaction.j <= numorbitals(hamiltonian.unitcell),
             "orbital $(interaction.j) not defined in unit cell")
-    @assert(1 <= interaction.k <= numorbital(hamiltonian.unitcell),
+    @assert(1 <= interaction.k <= numorbitals(hamiltonian.unitcell),
             "orbital $(interaction.k) not defined in unit cell")
-    @assert(1 <= interaction.l <= numorbital(hamiltonian.unitcell),
+    @assert(1 <= interaction.l <= numorbitals(hamiltonian.unitcell),
             "orbital $(interaction.l) not defined in unit cell")
     if abs(interaction.amplitude) > tol
         push!(hamiltonian.interactions_offdiagonal, interaction)

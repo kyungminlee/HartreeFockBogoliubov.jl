@@ -44,7 +44,7 @@ end
         @test fc2.whole == fc.whole && fc2.fraction == fc.fraction
         @test objectify(viajson(dictify(FractCoord([0, 0], [0.0, 0.0])))) isa FractCoord
 
-        uc = make_unitcell([1.0 0.5; 0.0 2.0]; OrbitalType=Symbol)
+        uc = makeunitcell([1.0 0.5; 0.0 2.0]; OrbitalType=Symbol)
         addorbital!(uc, :A, FractCoord([0, 0], [0.0, 0.0]))
         addorbital!(uc, :B, FractCoord([0, 0], [0.5, 0.25]))
         for conv in (identity, viajson, viayaml)
@@ -56,12 +56,12 @@ end
             @test getorbitalcoord(uc2, :B).fraction == [0.5, 0.25]
         end
         # orbital names of other types
-        uc3 = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Tuple{Symbol, Int})
+        uc3 = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Tuple{Symbol, Int})
         addorbital!(uc3, (:A, 1), FractCoord([0, 0], [0.0, 0.0]))
         addorbital!(uc3, (:A, 2), FractCoord([0, 0], [0.5, 0.0]))
         @test objectify(viajson(dictify(uc3))) isa UnitCell{Tuple{Symbol, Int}}
         @test roundtrips(uc3)
-        uc4 = make_unitcell(reshape([2.0], (1, 1)); OrbitalType=String)
+        uc4 = makeunitcell(reshape([2.0], (1, 1)); OrbitalType=String)
         addorbital!(uc4, "s", FractCoord([0], [0.0]))
         @test objectify(viajson(dictify(uc4))) isa UnitCell{String}
         @test roundtrips(uc4)

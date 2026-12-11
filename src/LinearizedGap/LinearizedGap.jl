@@ -44,7 +44,7 @@ function linearizedpairingkernel(
     size = solver.size
     hfbcomputer = solver.hfbcomputer
 
-    num_orbital = numorbital(unitcell)
+    num_orbital = numorbitals(unitcell)
     num_eigen = num_orbital
     num_pairing = length(hfbcomputer.Δ_registry)
 

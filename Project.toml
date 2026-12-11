@@ -1,7 +1,7 @@
 name = "HartreeFockBogoliubov"
 uuid = "804d6816-852b-11e8-156d-fdb6b2597e74"
 authors = ["Kyungmin Lee <kyungmin.lee.42@gmail.com>"]
-version = "0.7.0"
+version = "0.7.1"
 
 [deps]
 CodecXz = "ba30903b-d9e8-5048-a5ec-d1f5b0d4b47b"

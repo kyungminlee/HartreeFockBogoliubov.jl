@@ -19,7 +19,7 @@ function chernnumber(uc::UnitCell{O},
                      tol::Real=sqrt(eps(Float64))) where {O}
     squareuc = squarify(uc)
     hkgen = Generator.hopping_inplace(squareuc, hoppings)
-    norb = numorbital(squareuc)
+    norb = numorbitals(squareuc)
 
     kgrid = momentumgrid(squareuc, [n1, n2])
     nk = length(kgrid)

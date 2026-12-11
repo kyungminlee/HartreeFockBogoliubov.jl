@@ -2,22 +2,22 @@
   latticevectors = [0.5 0.0; 0.0 1.0]
 
   @testset "Constructor" begin
-    uc = make_unitcell(latticevectors)
-    make_unitcell([[1.0,0.0], [0.0,1.0]])
+    uc = makeunitcell(latticevectors)
+    makeunitcell([[1.0,0.0], [0.0,1.0]])
     @test isapprox(uc.latticevectors, latticevectors)
     @test isapprox(uc.reducedreciprocallatticevectors, [2.0 0.0; 0.0 1.0])
     @test isapprox(uc.reciprocallatticevectors, [4*pi 0.0; 0.0 2*pi])
   end
 
   @testset "Constructor Exceptions" begin
-    @test_throws ArgumentError make_unitcell(latticevectors; OrbitalType=Int)
-    @test_throws ArgumentError make_unitcell([1.0 0.0;]; OrbitalType=String)
-    @test_throws ArgumentError make_unitcell([1.0 0.0; 1.0 0.0]; OrbitalType=String)
-    @test_throws ArgumentError make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String, tol=-1E-8)
+    @test_throws ArgumentError makeunitcell(latticevectors; OrbitalType=Int)
+    @test_throws ArgumentError makeunitcell([1.0 0.0;]; OrbitalType=String)
+    @test_throws ArgumentError makeunitcell([1.0 0.0; 1.0 0.0]; OrbitalType=String)
+    @test_throws ArgumentError makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String, tol=-1E-8)
   end
 
   @testset "Methods" begin
-    uc = make_unitcell(latticevectors)
+    uc = makeunitcell(latticevectors)
     fc1 = FractCoord([0, 0], [0.5, 0.0])
     fc2 = FractCoord([0, 0], [0.0, 0.5])
     index1 = addorbital!(uc, "Ox", fc1)
@@ -26,7 +26,7 @@
     @test index2 == 2
 
     @test dimension(uc) == 2
-    @test numorbital(uc) == 2
+    @test numorbitals(uc) == 2
     @test hasorbital(uc, "Ox")
     @test hasorbital(uc, "Oy")
     @test !hasorbital(uc, "Oz")
@@ -48,14 +48,14 @@
   end
 
   @testset "Methods Exceptions" begin
-    uc = make_unitcell(latticevectors; OrbitalType=String)
+    uc = makeunitcell(latticevectors; OrbitalType=String)
     addorbital!(uc, "Ox", FractCoord([0, 0], [0.0, 0.0]))
     @test_throws ArgumentError addorbital!(uc, "Oy", FractCoord([0], [0.5]))
     @test_throws ArgumentError addorbital!(uc, "Ox", FractCoord([0, 0], [0.0, 0.0]))
   end
 
   @testset "Type" begin
-    uc = make_unitcell(latticevectors; OrbitalType=typeof((:up, "A")))
+    uc = makeunitcell(latticevectors; OrbitalType=typeof((:up, "A")))
     fc = Dict("Ox" => FractCoord([0, 0], [0.5, 0.0]),
               "Oy" => FractCoord([0, 0], [0.0, 0.5]))
     for orbital in ["Ox", "Oy"]
@@ -69,7 +69,7 @@
 
   @testset "Conversion fract2carte/carte2fract" begin
     latticevectors = [0.5 0.0; 0.0 1.0]
-    uc = make_unitcell(latticevectors)
+    uc = makeunitcell(latticevectors)
 
     rawfractcoord = [-1.2, 1.5]
 
@@ -88,7 +88,7 @@
 
 
   @testset "carte2fract tolerance" begin
-    uc = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String)
+    uc = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String)
     # every component within `tol` of an integer is snapped, not only the last
     fc = carte2fract(uc, [1.0 - 1E-5, 2.0 + 1E-5]; tol=1E-4)
     @test fc.whole == [1, 2]
@@ -106,7 +106,7 @@
   end
 
   @testset "momentumgrid" begin
-    uc = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String)
+    uc = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String)
     kg = momentumgrid(uc, [2,3])
     for i in 1:2
         for j in 1:3
@@ -131,7 +131,7 @@
     @test_throws ArgumentError linpath([[0.0, 0.0]])
     @test_throws ArgumentError linpath([[0.0, 0.0], [1.0]])
 
-    uc = make_unitcell([0.5 0.0; 0.0 1.0]; OrbitalType=String)
+    uc = makeunitcell([0.5 0.0; 0.0 1.0]; OrbitalType=String)
     kpath = momentumpath(uc, [[0.0, 0.0], [0.5, 0.0], [0.5, 0.5]]; nseg=4)
     @test length(kpath) == 9
     @test isapprox(kpath[1], [0.0, 0.0])

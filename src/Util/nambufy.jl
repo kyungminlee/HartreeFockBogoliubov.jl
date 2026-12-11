@@ -62,7 +62,7 @@ then the new `UnitCell` has orbitals
 """
 function nambufy(unitcell::UnitCell{O}) where {O<:Tuple}
     NewOrbitalType = Tuple{O.parameters..., String}
-    nambuunitcell = Lattice.make_unitcell(unitcell.latticevectors; OrbitalType=NewOrbitalType)
+    nambuunitcell = Lattice.makeunitcell(unitcell.latticevectors; OrbitalType=NewOrbitalType)
     for (orb, fc) in unitcell.orbitals
         addorbital!(nambuunitcell, (orb..., "Particle"), fc)
         addorbital!(nambuunitcell, (orb..., "Hole"), fc)
@@ -72,7 +72,7 @@ end
 
 function nambufy(unitcell::UnitCell{O}) where {O}
     NewOrbitalType = Tuple{O, String}
-    nambuunitcell = Lattice.make_unitcell(unitcell.latticevectors; OrbitalType=NewOrbitalType)
+    nambuunitcell = Lattice.makeunitcell(unitcell.latticevectors; OrbitalType=NewOrbitalType)
     for (orb, fc) in unitcell.orbitals
         addorbital!(nambuunitcell, (orb, "Particle"), fc)
         addorbital!(nambuunitcell, (orb, "Hole"), fc)
@@ -95,7 +95,7 @@ computer are all included.
 """
 function freeze(computer ::HFBComputer{O},
                 hfbfield ::HFBField) where {O}
-    norb = numorbital(computer.unitcell)
+    norb = numorbitals(computer.unitcell)
     unitcell = computer.unitcell
     nambuunitcell = nambufy(unitcell)
     hoppings_diagonal = HoppingDiagonal[]

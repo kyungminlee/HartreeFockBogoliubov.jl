@@ -18,7 +18,7 @@ function squarify(uc::Lattice.UnitCell{O}) where {O}
 
     origin = FractCoord(zeros(Int, newdimension), zeros(Float64, newdimension))
 
-    newuc = make_unitcell(newlatticevectors; OrbitalType=O)
+    newuc = makeunitcell(newlatticevectors; OrbitalType=O)
     for (orbname, fc) in uc.orbitals
         addorbital!(newuc, orbname, origin)
     end

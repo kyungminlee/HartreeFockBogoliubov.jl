@@ -21,7 +21,7 @@ function make_kanemele(mAB::Real, λ::Real; spins=[:UP, :DN])
     b3 = a2 - a1
     orbloc = Dict(:A => a0, :B => a1)
 
-    unitcell = make_unitcell([b1 b2]; OrbitalType=Tuple{Symbol, Symbol})
+    unitcell = makeunitcell([b1 b2]; OrbitalType=Tuple{Symbol, Symbol})
     for orb in [:A, :B], sp in spins
         addorbital!(unitcell, (orb, sp), carte2fract(unitcell, orbloc[orb]))
     end
@@ -106,8 +106,8 @@ end
         (unitcell, hoppings) = make_kanemele(0.3, 0.2)
         squareunitcell = Topology.squarify(unitcell)
         @test squareunitcell.latticevectors == [1.0 0.0; 0.0 1.0]
-        @test numorbital(squareunitcell) == numorbital(unitcell)
-        for i in 1:numorbital(unitcell)
+        @test numorbitals(squareunitcell) == numorbitals(unitcell)
+        for i in 1:numorbitals(unitcell)
             @test getorbitalname(squareunitcell, i) == getorbitalname(unitcell, i)
             @test isapprox(getorbitalcoord(squareunitcell, i), FractCoord([0, 0], [0.0, 0.0]))
         end
@@ -146,7 +146,7 @@ end
 
 @testset "Util" begin
     @testset "nambufy" begin
-        unitcell = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String)
+        unitcell = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String)
         addorbital!(unitcell, "UP", FractCoord([0, 0], [0.0, 0.0]))
         addorbital!(unitcell, "DN", FractCoord([0, 0], [0.5, 0.0]))
         nambuunitcell = nambufy(unitcell)
@@ -154,7 +154,7 @@ end
                 [("UP", "Particle"), ("UP", "Hole"), ("DN", "Particle"), ("DN", "Hole")]
         @test isapprox(getorbitalcoord(nambuunitcell, 3), getorbitalcoord(unitcell, 2))
 
-        tupleunitcell = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Tuple{String, Symbol})
+        tupleunitcell = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Tuple{String, Symbol})
         addorbital!(tupleunitcell, ("A", :UP), FractCoord([0, 0], [0.0, 0.0]))
         @test [getorbitalname(nambufy(tupleunitcell), i) for i in 1:2] ==
                 [("A", :UP, "Particle"), ("A", :UP, "Hole")]
@@ -168,7 +168,7 @@ end
     end
 
     @testset "freeze" begin
-        unitcell = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String)
+        unitcell = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=String)
         addorbital!(unitcell, "UP", FractCoord([0, 0], [0.0, 0.0]))
         addorbital!(unitcell, "DN", FractCoord([0, 0], [0.0, 0.0]))
         hamspec = Spec.FullHamiltonian(unitcell)
@@ -189,11 +189,11 @@ end
         hfbfield.Δ[:] = [ComplexF64(0.2 * idx, -0.03 * idx) for idx in 1:length(computer.Δ_registry)]
 
         (nambuunitcell, hoppings_diagonal, hoppings_offdiagonal) = freeze(computer, hfbfield)
-        @test numorbital(nambuunitcell) == 4
+        @test numorbitals(nambuunitcell) == 4
         frozen = Generator.hopping_inplace(nambuunitcell, hoppings_diagonal, hoppings_offdiagonal)
         bdg = make_hamiltonian(computer, hfbfield)
 
-        norb = numorbital(unitcell)
+        norb = numorbitals(unitcell)
         for k in ([0.0, 0.0], [0.3, -1.1], [2.0, 0.7])
             hk1 = zeros(ComplexF64, 2*norb, 2*norb)
             frozen(k, hk1)

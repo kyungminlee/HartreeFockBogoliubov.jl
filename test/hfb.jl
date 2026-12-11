@@ -5,7 +5,7 @@ using HartreeFockBogoliubov.Topology
 
 # Square-lattice Hubbard model with on-site U and nearest-neighbor V
 function make_hubbard(μ::Real, t::Real, U::Real, V::Real)
-    unitcell = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Symbol)
+    unitcell = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Symbol)
     addorbital!(unitcell, :UP, FractCoord([0, 0], [0.0, 0.0]))
     addorbital!(unitcell, :DN, FractCoord([0, 0], [0.0, 0.0]))
     ham = FullHamiltonian(unitcell)
@@ -94,7 +94,7 @@ end
         @test any(!iszero, field.Γ) && any(!iszero, field.Δ)
 
         (nambuuc, hd, ho) = freeze(solver, field)
-        @test numorbital(nambuuc) == 4
+        @test numorbitals(nambuuc) == 4
         @test getorbitalname(nambuuc, 1) == (:UP, "Particle")
         @test getorbitalname(nambuuc, 2) == (:UP, "Hole")
         gen = Generator.hopping_inplace(nambuuc, hd, ho)
@@ -117,7 +117,7 @@ end
     end
 
     @testset "simplify" begin
-        uc = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Symbol)
+        uc = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Symbol)
         addorbital!(uc, :A, FractCoord([0, 0], [0.0, 0.0]))
         addorbital!(uc, :B, FractCoord([0, 0], [0.5, 0.5]))
         ham = FullHamiltonian(uc)
@@ -174,12 +174,12 @@ end
     end
 
     @testset "squarify and chern number" begin
-        uc = make_unitcell([1.0 0.5; 0.0 0.8]; OrbitalType=Symbol)
+        uc = makeunitcell([1.0 0.5; 0.0 0.8]; OrbitalType=Symbol)
         addorbital!(uc, :A, FractCoord([0, 0], [0.0, 0.0]))
         addorbital!(uc, :B, FractCoord([0, 0], [0.5, 0.25]))
         sq = squarify(uc)
         @test sq.latticevectors == [1.0 0.0; 0.0 1.0]
-        @test numorbital(sq) == 2
+        @test numorbitals(sq) == 2
         @test all(fc -> all(iszero, fc.whole) && all(iszero, fc.fraction), [getorbitalcoord(sq, i) for i in 1:2])
 
         ham = FullHamiltonian(uc)
@@ -195,7 +195,7 @@ end
 
         # Qi-Wu-Zhang model: sin kx σx + sin ky σy + (m + cos kx + cos ky) σz
         function qwz(m)
-            c = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Symbol)
+            c = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Symbol)
             addorbital!(c, :A, FractCoord([0, 0], [0.0, 0.0]))
             addorbital!(c, :B, FractCoord([0, 0], [0.0, 0.0]))
             hops = Hopping[

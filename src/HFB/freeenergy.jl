@@ -19,7 +19,7 @@ Here i runs through all nambu indices.
 function hfbfreeenergy_naive(solver::HFBSolver{O},
                              tf::HFBField) where {O}
     fermi = solver.hfbcomputer.fermi
-    norb = numorbital(solver.hfbcomputer.unitcell)
+    norb = numorbitals(solver.hfbcomputer.unitcell)
 
     computeH = make_hamiltonian(solver.hfbcomputer, tf)
     computeT = make_hoppingmatrix(solver.hfbcomputer)
@@ -106,7 +106,7 @@ function hfbfreeenergy(solver::HFBSolver,
                        tf::HFBField,
                        ntf::HFBField)
     fermi = solver.hfbcomputer.fermi
-    norb = numorbital(solver.hamiltonian.unitcell)
+    norb = numorbitals(solver.hamiltonian.unitcell)
 
     # compute H with old solution, Γ and Δ with new solution
     computeH = make_hamiltonian(solver.hfbcomputer, tf)

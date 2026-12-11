@@ -8,7 +8,7 @@ To compute the total Chern number of a set of bands
 ```julia
 using HartreeFockBogoliubov.Topology
 
-unitcell = make_unitcell(...)
+unitcell = makeunitcell(...)
 hoppings = Spec.Hopping[...]
 n1 = 256
 n2 = 256

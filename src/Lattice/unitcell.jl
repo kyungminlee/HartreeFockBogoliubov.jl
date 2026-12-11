@@ -1,7 +1,7 @@
 export UnitCell
-export make_unitcell
+export makeunitcell
 export dimension,
-       numorbital,
+       numorbitals,
        hasorbital,
        addorbital!,
        getorbital,
@@ -57,7 +57,7 @@ end
 
 
 """
-    make_unitcell(latticeconstant; OrbitalType=Any, tol=sqrt(eps(Float64)))
+    makeunitcell(latticeconstant; OrbitalType=Any, tol=sqrt(eps(Float64)))
 
 Construct a one-dimensional lattice.
 
@@ -68,16 +68,16 @@ Construct a one-dimensional lattice.
 # Optional Arguments
 * `tol=sqrt(eps(Float64))`: Tolerance
 """
-function make_unitcell(latticeconstant ::AbstractFloat;
-                       OrbitalType::DataType=Any,
-                       tol=sqrt(eps(Float64)))
-    return make_unitcell(reshape([latticeconstant], (1,1));
-                         OrbitalType=OrbitalType, tol=tol)
+function makeunitcell(latticeconstant ::AbstractFloat;
+                      OrbitalType::DataType=Any,
+                      tol=sqrt(eps(Float64)))
+    return makeunitcell(reshape([latticeconstant], (1,1));
+                        OrbitalType=OrbitalType, tol=tol)
 end
 
 
 """
-    make_unitcell(latticevectors; OrbitalType=Any, tol=sqrt(eps(Float64)))
+    makeunitcell(latticevectors; OrbitalType=Any, tol=sqrt(eps(Float64)))
 
 Construct an n-dimensional lattice.
 
@@ -88,9 +88,9 @@ Construct an n-dimensional lattice.
 # Optional Arguments
 * `tol=sqrt(eps(Float64))`: Epsilon
 """
-function make_unitcell(latticevectors ::AbstractArray{<:AbstractFloat, 2};
-                       OrbitalType::DataType=Any,
-                       tol ::Real=sqrt(eps(Float64)))
+function makeunitcell(latticevectors ::AbstractArray{<:AbstractFloat, 2};
+                      OrbitalType::DataType=Any,
+                      tol ::Real=sqrt(eps(Float64)))
     (ndim, ndim_) = size(latticevectors)
     if ndim != ndim_
         throw(ArgumentError("lattice vectors has dimension ($(ndim), $(ndim_))"))
@@ -108,11 +108,11 @@ function make_unitcell(latticevectors ::AbstractArray{<:AbstractFloat, 2};
 end
 
 
-function make_unitcell(latticevectors::AbstractVector{<:AbstractVector};
-                       OrbitalType::DataType=Any,
-                       tol ::Real=sqrt(eps(Float64)))
+function makeunitcell(latticevectors::AbstractVector{<:AbstractVector};
+                      OrbitalType::DataType=Any,
+                      tol ::Real=sqrt(eps(Float64)))
     lv = hcat(latticevectors...)
-    return make_unitcell(lv; OrbitalType=OrbitalType, tol=tol)
+    return makeunitcell(lv; OrbitalType=OrbitalType, tol=tol)
 end
 
 
@@ -127,14 +127,14 @@ end
 
 
 """
-    numorbital
+    numorbitals
 
 Number of orbitals of the unit cell.
 
 # Arguments
 * `uc ::UnitCell`
 """
-function numorbital(uc ::UnitCell)
+function numorbitals(uc ::UnitCell)
     return length(uc.orbitals)
 end
 
@@ -367,7 +367,7 @@ end
 
 
 function zero(uc::UnitCell; dtype::DataType=ComplexF64)
-    norb = numorbital(uc)
+    norb = numorbitals(uc)
     return Base.zeros(dtype, (norb, norb))
 end
 

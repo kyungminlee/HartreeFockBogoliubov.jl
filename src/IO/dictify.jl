@@ -243,7 +243,7 @@ const DICTHANDLER = Dict(
         orbitals = objectify(d["orbitals"])
         OrbitalType = mapreduce(orb -> typeof(orb[1]), typejoin, orbitals; init=Union{})
         OrbitalType = isa(OrbitalType, DataType) && OrbitalType !== Union{} ? OrbitalType : Any
-        uc = make_unitcell(latticevectors; OrbitalType=OrbitalType)
+        uc = makeunitcell(latticevectors; OrbitalType=OrbitalType)
         for orb in orbitals
             addorbital!(uc, orb[1], orb[2])
         end

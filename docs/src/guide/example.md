@@ -14,7 +14,7 @@ using HartreeFockBogoliubov.HFB
 (t, U, T) = (1.0, -4.0, 0.0)
 μ = U / 2
 
-unitcell = make_unitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Symbol)
+unitcell = makeunitcell([1.0 0.0; 0.0 1.0]; OrbitalType=Symbol)
 addorbital!(unitcell, :UP, FractCoord([0, 0], [0.0, 0.0]))
 addorbital!(unitcell, :DN, FractCoord([0, 0], [0.0, 0.0]))
 

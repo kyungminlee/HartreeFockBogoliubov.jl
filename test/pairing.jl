@@ -21,7 +21,7 @@ using LinearAlgebra
     end
 
     @testset "addpairing!" begin
-        uc = make_unitcell(reshape([1.0], (1, 1)); OrbitalType=Symbol)
+        uc = makeunitcell(reshape([1.0], (1, 1)); OrbitalType=Symbol)
         addorbital!(uc, :UP, FractCoord([0], [0.0]))
         addorbital!(uc, :DN, FractCoord([0], [0.0]))
         ham = FullHamiltonian(uc)
@@ -37,7 +37,7 @@ using LinearAlgebra
     @testset "two orbitals, exact" begin
         # H = ε (n↑ + n↓) + Δ c†↑ c†↓ + Δ* c↓ c↑
         ε, Δ = 0.3, 0.4 * cis(0.7)
-        uc = make_unitcell(reshape([1.0], (1, 1)); OrbitalType=Symbol)
+        uc = makeunitcell(reshape([1.0], (1, 1)); OrbitalType=Symbol)
         addorbital!(uc, :UP, FractCoord([0], [0.0]))
         addorbital!(uc, :DN, FractCoord([0], [0.0]))
         ham = FullHamiltonian(uc)
@@ -78,7 +78,7 @@ using LinearAlgebra
     @testset "p-wave chain" begin
         # H = Σ -t c†(x) c(x+1) + h.c. - μ n(x) + Δ c†(x) c†(x+1) + h.c.
         t, μ, Δ = 1.0, 0.3, 0.25 + 0.1im
-        uc = make_unitcell(reshape([1.0], (1, 1)); OrbitalType=Symbol)
+        uc = makeunitcell(reshape([1.0], (1, 1)); OrbitalType=Symbol)
         addorbital!(uc, :A, FractCoord([0], [0.0]))
         ham = FullHamiltonian(uc)
         addhopping!(ham, hoppingbycarte(uc, -μ, :A, [0.0]))

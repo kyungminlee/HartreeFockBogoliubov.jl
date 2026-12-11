@@ -13,7 +13,7 @@
         end
     end
 
-    unitcell = make_unitcell([1.0 0.0; 0.0 2.0]; OrbitalType=Symbol)
+    unitcell = makeunitcell([1.0 0.0; 0.0 2.0]; OrbitalType=Symbol)
     addorbital!(unitcell, :A, FractCoord([0, 0], [0.0, 0.0]))
     addorbital!(unitcell, :B, FractCoord([0, 0], [0.5, 0.5]))
 
