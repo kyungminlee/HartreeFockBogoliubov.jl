@@ -39,7 +39,8 @@ function squarify(ham::Spec.FullHamiltonian{O}) where {O}
                               ham.hoppings_offdiagonal,
                               ham.interactions_diagonal,
                               ham.interactions_offdiagonal,
-                              ham.pairings)
+                              ham.pairings,
+                              ham.statistics)
 end
 
 
@@ -56,5 +57,6 @@ function squarify(ham::HFB.HFBHamiltonian{O}) where {O}
                              ham.hoppings_offdiagonal,
                              ham.particle_hole_interactions,
                              ham.particle_particle_interactions,
-                             ham.pairings)
+                             ham.pairings,
+                             ham.statistics)
 end

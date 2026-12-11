@@ -35,6 +35,7 @@ mutable struct HFBComputer{O}
     Δ_registry ::Vector{DeployRow}
 
     pairings ::Vector{Spec.Pairing}
+    statistics ::ParticleStatistics
 end
 ```
 
@@ -140,3 +141,49 @@ using HartreeFockBogoliubov.HFBLooper
 (hfbamplitude, hfbfield) = runloop(solver; outpath="out", nwarmup=200, nbunch=100, nbatch=500)
 ```
 It stops when the largest change of ρ and t over a batch is smaller than `tolerance`, or after `nbatch` batches, and returns the final solution.
+
+
+## Bosons
+
+The Hamiltonian is fermionic unless told otherwise. A bosonic Hamiltonian is made by passing `statistics=Bosonic()` to `FullHamiltonian`, and to the functions which create its interaction and pairing terms:
+```julia
+hamiltonian = FullHamiltonian(unitcell; statistics=Bosonic())
+addhopping!(hamiltonian, hoppingbycarte(unitcell, -μ, :A, [0.0]))
+addhopping!(hamiltonian, hoppingbycarte(unitcell, -t, :A, :A, [0.0], [1.0]))
+addinteraction!(hamiltonian,
+                interactionbycarte(unitcell, V, :A, :A, [0.0], [1.0]; statistics=Bosonic()))
+solver = HFBSolver(hamiltonian, [16], 0.1)
+(hfbamplitude, hfbfield) = loop(solver, make_hfbfield(solver), 1000; tolerance=1E-10)
+(E, S, Ω) = hfbgrandpotential(solver, hfbfield)
+```
+The statistics is stored in the Hamiltonian (`hamiltonian.statistics`), from which `HFBHamiltonian`, `HFBComputer`, and `HFBSolver` take it; it is kept by `simplify`, by `squarify`, and by `dictify`/`objectify` (data written without it is read as fermionic). The terms do not store it. The constructors of `Pairing`, `InteractionDiagonal`, and `InteractionOffdiagonal`, and `pairingbycarte` and `interactionbycarte` put the orbitals of a term in a fixed order, and need the keyword `statistics` to know the sign of the reordering: without it they apply the fermionic sign.
+
+The same functions are then used as for fermions, with the following differences.
+
+- **Decomposition.** With ``\rho_{ij} = \langle b_{j}^{\dagger} b_{i} \rangle`` and ``t_{ij} = \langle b_{j} b_{i} \rangle`` as for fermions, the interaction ``V b_{1}^{\dagger} b_{2}^{\dagger} b_{2} b_{1}`` gives
+  ```math
+  \Gamma_{11} = V \rho_{22}, \quad
+  \Gamma_{22} = V \rho_{11}, \quad
+  \Gamma_{12} = \zeta V \rho_{12}, \quad
+  \Delta_{12} = V t_{12},
+  ```
+  where ``\zeta = -1`` for fermions and ``\zeta = +1`` for bosons: the direct (Hartree) and pairing terms are the same, and the exchange (Fock) term has the opposite sign. The pairing field is symmetric, ``\Delta_{21} = \zeta \Delta_{12}``, as is ``t``.
+- **Hamiltonian matrix.** In the basis ``(b_{k,1}, b_{-k,1}^{\dagger}, b_{k,2}, b_{-k,2}^{\dagger}, \ldots)``, the Hamiltonian is ``\frac{1}{2} \psi_{k}^{\dagger} H(k) \psi_{k}`` with the blocks
+  ```math
+  H(k) = \begin{pmatrix} h(k) & \Delta(k) \\ \Delta(k)^{\dagger} & \zeta h(-k)^{T} \end{pmatrix},
+  \qquad \Delta(k)^{T} = \zeta \Delta(-k),
+  ```
+  where ``h = T + \Gamma``.
+- **Diagonalization.** The matrix is not diagonalized by a unitary matrix but by a paraunitary one, ``T^{\dagger} \eta T = \eta`` with ``\eta = \mathrm{diag}(1, -1, 1, -1, \ldots)``, which keeps the commutation relations. This is done with Colpa's method (`paraunitaryeigen`), which requires ``H(k)`` to be positive definite. The default `eigensolver` of a bosonic `HFBSolver` is `HFB.paraeigh`, which returns the quasiparticle energies ``E`` followed by ``-E``, and the matrix ``T``.
+- **Occupation.** The quasiparticles are occupied following the Bose-Einstein distribution ``n(E) = 1/(e^{E/T} - 1)`` (`boseeinstein`); at zero temperature none is.
+- **Free energy.** The energy is given by the same expression as for fermions, and the entropy is ``S = \sum [(1+n) \log (1+n) - n \log n]``. For a quadratic Hamiltonian, the grand potential is
+  ```math
+  \Omega = \frac{1}{2} \sum_{k,n} \left[ 2 T \log \left( 1 - e^{-E_{n}(k)/T} \right) + E_{n}(k) \right] - \frac{1}{2} \sum_{k} \mathrm{tr}\, h(k)
+  ```
+  where the sum is over the positive energies.
+
+### Limitations
+
+- **No condensate.** Only the normal and anomalous densities are treated; the expectation value ``\langle b \rangle`` is taken to be zero. When the Hartree-Fock-Bogoliubov Hamiltonian is not positive definite at some momentum of the grid (for example when the chemical potential is not below the bottom of the band, or when the pairing is too strong), the quasiparticle energies are not real and positive, which signals a condensate. The solver then throws an `ArgumentError` naming the momentum. This can also happen in the course of the self-consistency loop, if an iteration takes the mean field out of the stable region.
+- **No two bosons on the same orbital.** Interactions and pairings in which the two orbitals are one and the same, such as the on-site interaction ``\frac{U}{2} b^{\dagger} b^{\dagger} b b`` of the single-band Bose-Hubbard model, are not supported: the constructors of the terms throw an `ArgumentError`.
+- The linearized gap equation (`linearizedpairingkernel`) and `freeze` are defined for fermions only, and throw an `ArgumentError` for a bosonic Hamiltonian. The functions of `Topology` assume a fermionic Hamiltonian.

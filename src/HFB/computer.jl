@@ -60,12 +60,17 @@ computed, and how the mean fields are computed from them.
 * `hoppings_diagonal ::Vector{Spec.HoppingDiagonal}`
 * `hoppings_offdiagonal ::Vector{Spec.HoppingOffdiagonal}`
 * `temperature ::Float64`
-* `fermi ::Function`: Fermi-Dirac distribution function at `temperature`
+* `fermi ::Function`: occupation of an eigenmode of the Hartree-Fock-Bogoliubov
+  Hamiltonian as a function of its eigenvalue, at `temperature`. For fermions
+  it is the Fermi-Dirac distribution function. For bosons it is the
+  Bose-Einstein distribution function `n(e)` for a positive eigenvalue, and
+  `1 + n(-e)` for a negative one.
 * `ρ_registry ::Vector{CollectRow}`: particle-hole expectation values to compute
 * `t_registry ::Vector{CollectRow}`: particle-particle expectation values to compute
 * `Γ_registry ::Vector{DeployRow}`: particle-hole mean fields, and their sources in `ρ_registry`
 * `Δ_registry ::Vector{DeployRow}`: particle-particle mean fields, and their sources in `t_registry`
 * `pairings ::Vector{Spec.Pairing}`: fixed anomalous terms, added to the pairing block as they are
+* `statistics ::ParticleStatistics`: `Fermionic()` or `Bosonic()`
 """
 mutable struct HFBComputer{O}
     unitcell ::UnitCell{O}
@@ -81,6 +86,23 @@ mutable struct HFBComputer{O}
 
     "fixed anomalous terms, added to the pairing block as they are"
     pairings ::Vector{Spec.Pairing}
+
+    statistics ::ParticleStatistics
+end
+
+
+function HFBComputer{O}(unitcell ::UnitCell{O},
+                        hoppings_diagonal ::AbstractVector,
+                        hoppings_offdiagonal ::AbstractVector,
+                        temperature ::Real,
+                        fermi ::Function,
+                        ρ_registry ::AbstractVector,
+                        t_registry ::AbstractVector,
+                        Γ_registry ::AbstractVector,
+                        Δ_registry ::AbstractVector,
+                        pairings ::AbstractVector) where {O}
+    return HFBComputer{O}(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature,
+                          fermi, ρ_registry, t_registry, Γ_registry, Δ_registry, pairings, Fermionic())
 end
 
 
@@ -117,7 +139,8 @@ end
 
 
 """
-    HFBComputer(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature; pairings=Spec.Pairing[])
+    HFBComputer(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature;
+                pairings=Spec.Pairing[], statistics=Fermionic())
 
 Construct an `HFBComputer` with the given hoppings and empty registries (no mean field).
 """
@@ -125,9 +148,10 @@ function HFBComputer(unitcell ::UnitCell{O},
                      hoppings_diagonal ::AbstractVector{Spec.HoppingDiagonal},
                      hoppings_offdiagonal ::AbstractVector{Spec.HoppingOffdiagonal},
                      temperature ::Real;
-                     pairings ::AbstractVector{<:Spec.Pairing}=Spec.Pairing[]) where {O}
-    fermi = fermidirac(temperature)
-    return HFBComputer{O}(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature, fermi, [], [], [], [], pairings)
+                     pairings ::AbstractVector{<:Spec.Pairing}=Spec.Pairing[],
+                     statistics ::ParticleStatistics=Fermionic()) where {O}
+    fermi = nambuoccupation(statistics, temperature)
+    return HFBComputer{O}(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature, fermi, [], [], [], [], pairings, statistics)
 end
 
 
@@ -262,7 +286,8 @@ end
 """
     HFBComputer(ham, temperature; ttol=eps(Float64), etol=sqrt(eps(Float64)))
 
-Construct an `HFBComputer` from the mean-field decomposed Hamiltonian `ham`.
+Construct an `HFBComputer` from the mean-field decomposed Hamiltonian `ham`,
+with the particle statistics of `ham`.
 The optional arguments `ttol` and `etol` are currently not used.
 """
 function HFBComputer(ham ::HFBHamiltonian{O},
@@ -274,7 +299,7 @@ function HFBComputer(ham ::HFBHamiltonian{O},
     unitcell = ham.unitcell
     hoppings_diagonal = ham.hoppings_diagonal
     hoppings_offdiagonal = ham.hoppings_offdiagonal
-    fermi = fermidirac(temperature)
+    fermi = nambuoccupation(ham.statistics, temperature)
 
     (ρ_registry, Γ_registry) = make_particleholeregistry(ham)
     (t_registry, Δ_registry) = make_particleparticleregistry(ham)
@@ -285,7 +310,8 @@ function HFBComputer(ham ::HFBHamiltonian{O},
                           temperature, fermi,
                           ρ_registry, t_registry,
                           Γ_registry, Δ_registry,
-                          Vector{Spec.Pairing}(ham.pairings))
+                          Vector{Spec.Pairing}(ham.pairings),
+                          ham.statistics)
 end
 
 
@@ -490,7 +516,8 @@ end
     make_Deltamatrix(computer, Δs)
     make_Deltamatrix(computer, hfbfield)
 
-Return a generator of Δ matrix (which is a function of momentum)
+Return a generator of Δ matrix (which is a function of momentum). The matrix
+is antisymmetric under `(i, k) ↔ (j, -k)` for fermions, and symmetric for bosons.
 """
 function make_Deltamatrix(computer::HFBComputer,
                           theΔs ::AbstractVector{<:Number}) ::Function
@@ -502,12 +529,13 @@ function make_Deltamatrix(computer::HFBComputer,
         @assert( !isdiag )
         @assert( !(i==j && all(x -> isapprox(x, 0), r)) )
     end
+    ζ = _exchangesign(computer.statistics)
     function ret(momentum ::AbstractVector{Float64}) ::Matrix{ComplexF64}
         out = zeros(ComplexF64, (norb, norb))
         for ((isdiag, i, j, r, _), Δ) in zip(Δ_registry, Δs)
             phase = cis(dot(momentum, r))
             out[i,j] += Δ * phase
-            out[j,i] -= Δ * conj(phase)
+            out[j,i] += ζ * Δ * conj(phase)
         end
         return out
     end
@@ -531,12 +559,13 @@ without the factor ½ of the mean-field terms.
 function make_pairingmatrix(computer ::HFBComputer) ::Function
     norb = numorbitals(computer.unitcell)
     fixedpairings = fixedpairingrows(computer)
+    ζ = _exchangesign(computer.statistics)
     function ret(momentum ::AbstractVector{Float64}) ::Matrix{ComplexF64}
         out = zeros(ComplexF64, (norb, norb))
         for (i, j, r, Δ) in fixedpairings
             phase = cis(dot(momentum, r))
             out[i,j] += Δ * phase
-            out[j,i] -= Δ * conj(phase)
+            out[j,i] += ζ * Δ * conj(phase)
         end
         return out
     end
@@ -552,6 +581,12 @@ Return a generator (a function of momentum) of the Hartree-Fock-Bogoliubov
 Hamiltonian matrix of size `(2n, 2n)`, where `n` is the number of orbitals.
 With the basis ordered as `(c(k,1), c†(-k,1), c(k,2), c†(-k,2), ...)`, the
 matrix consists of the blocks `h(k) + Γ(k)`, `Δ(k)`, `Δ(k)†`, and `-(h(-k) + Γ(-k))ᵀ`.
+
+For a bosonic `computer` the last block is `+(h(-k) + Γ(-k))ᵀ`, and `Δ(k)` is
+symmetric rather than antisymmetric under `(i, k) ↔ (j, -k)`. The Hamiltonian
+is `(1/2) Σ_k ψ(k)† H(k) ψ(k)` up to a constant in both cases; the bosonic
+matrix is to be diagonalized by a paraunitary transformation
+(see [`paraunitaryeigen`](@ref)) rather than a unitary one.
 """
 function make_hamiltonian(computer ::HFBComputer,
                           theΓs ::AbstractVector{<:Number},
@@ -579,6 +614,10 @@ function make_hamiltonian(computer ::HFBComputer,
         @assert( !(i==j && all(x -> isapprox(x, 0), r)) )
     end
     fixedpairings = fixedpairingrows(computer)
+    # Sign of the exchange of two operators. Rewriting the normal-ordered
+    # a†(k) h(k) a(k) as a(-k) [ζ h(-k)ᵀ] a†(-k), and a†(i) a†(j) as ζ a†(j) a†(i),
+    # gives the hole block and the symmetry of the pairing block.
+    ζ = _exchangesign(computer.statistics)
 
     function ret(momentum ::AbstractVector{Float64}) ::Matrix{ComplexF64}
         out = zeros(ComplexF64, (2, norb, 2, norb))
@@ -595,7 +634,7 @@ function make_hamiltonian(computer ::HFBComputer,
         for ((isdiag, i, j, r, _), Γ) in zip(Γ_registry, Γs)
             if isdiag
                 h11[i,i] += real(Γ)
-                h22[i,i] += real(Γ) # Note: The sign will be flipped after the loop
+                h22[i,i] += real(Γ) # Note: The sign will be flipped after the loop (for fermions)
             else
                 phase = cis(dot(momentum, r))
                 h11[i,j] += Γ * phase
@@ -604,7 +643,7 @@ function make_hamiltonian(computer ::HFBComputer,
                 h22[j,i] += conj(Γ) * phase
             end
         end
-        h22[:,:] = -transpose(h22)
+        h22[:,:] = ζ * transpose(h22)
 
         # 3/3. Delta
         for ((isdiag, i, j, r, _), Δ) in zip(Δ_registry, Δs)
@@ -612,9 +651,9 @@ function make_hamiltonian(computer ::HFBComputer,
             val1 = Δ * phase
             val2 = Δ * conj(phase)
             h12[i,j] += val1
-            h12[j,i] -= val2
+            h12[j,i] += ζ * val2
             h21[j,i] += conj(val1)
-            h21[i,j] -= conj(val2)
+            h21[i,j] += ζ * conj(val2)
         end
         # the fixed (not self-consistent) anomalous terms
         for (i, j, r, Δ) in fixedpairings
@@ -622,9 +661,9 @@ function make_hamiltonian(computer ::HFBComputer,
             val1 = Δ * phase
             val2 = Δ * conj(phase)
             h12[i,j] += val1
-            h12[j,i] -= val2
+            h12[j,i] += ζ * val2
             h21[j,i] += conj(val1)
-            h21[i,j] -= conj(val2)
+            h21[i,j] += ζ * conj(val2)
         end
         return reshape(out, (2*norb, 2*norb))
     end
@@ -651,6 +690,11 @@ collector(k, eigenvalues, eigenvectors, hfbamplitude)
 ```
 which adds to `hfbamplitude` the contributions to ρ and t of the momentum `k`,
 given the eigenvalues and eigenvectors of the Hamiltonian at `k`.
+
+For a bosonic `computer`, `eigenvalues` are those of `ηH`, with `η` the
+commutators of the basis operators (`n` positive and `n` negative ones), and
+`eigenvectors` is the paraunitary matrix of the matching eigenmodes, as the
+default eigensolver of a bosonic [`HFBSolver`](@ref) returns them.
 """
 function make_greencollector(computer::HFBComputer{O}) ::Function where {O}
     fermi = computer.fermi
@@ -729,7 +773,9 @@ function make_hfbamplitude(computer::HFBComputer{O}, hint::HFBAmplitudeHint{O}) 
         if haskey(hint.t, (iname, jname, R))
             hfbamplitude.t[tidx] = hint.t[iname, jname, R]
         elseif haskey(hint.t, (jname, iname, -R))
-            hfbamplitude.t[tidx] = conj(hint.t[jname, iname, -R])
+            # t(i, j, R) = <a(j, R) a(i, 0)> is antisymmetric under the exchange
+            # of the two operators for fermions, and symmetric for bosons
+            hfbamplitude.t[tidx] = _exchangesign(computer.statistics) * hint.t[jname, iname, -R]
         end
     end
     return hfbamplitude

@@ -23,6 +23,9 @@ turns them into the pairing field `V⋅t`, so that `K = V⋅χ`.
 The normal state is unstable towards pairing when the largest eigenvalue of `K`
 exceeds one.
 
+Only a fermionic Hamiltonian is supported. An `ArgumentError` is thrown for a
+bosonic one.
+
 # Arguments
 * `solver ::HFBSolver`: defines the Hamiltonian, the momentum grid and the temperature.
 
@@ -39,6 +42,9 @@ function linearizedpairingkernel(
             solver ::HFB.HFBSolver;
             tolerance ::Real=sqrt(eps(Float64))
         )
+    if isa(solver.hfbcomputer.statistics, HFB.Bosonic)
+        throw(ArgumentError("the linearized gap equation is not supported for a bosonic Hamiltonian"))
+    end
 
     unitcell = solver.hamiltonian.unitcell
     size = solver.size

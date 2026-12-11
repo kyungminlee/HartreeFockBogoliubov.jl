@@ -20,6 +20,16 @@ function eigh(mat ::Matrix{C}) where {C<:Complex}
 end
 
 
+# Default eigensolver of a bosonic solver: paraunitary diagonalization of the
+# Hamiltonian in the basis (b(k,1), b†(-k,1), b(k,2), b†(-k,2), ...)
+function paraeigh(mat ::AbstractMatrix{<:Number}; momentum=nothing)
+    return nambuparaunitaryeigen(mat; momentum=momentum)
+end
+
+_defaulteigensolver(::Fermionic) = eigh
+_defaulteigensolver(::Bosonic) = paraeigh
+
+
 """
     HFBSolver{O}
 
@@ -35,7 +45,14 @@ on a uniform momentum grid, at a given temperature.
 * `hfbcomputer ::HFBComputer{O}`: indexed (registry) form of `hfbhamiltonian`
 * `greencollector ::Function`: accumulator of `ρ` and `t`, from [`make_greencollector`](@ref)
 * `eigensolver ::Function`: function which takes a Hermitian matrix and
-  returns `(eigenvalues, eigenvectors)`
+  returns `(eigenvalues, eigenvectors)`. For a bosonic Hamiltonian, it returns
+  the eigenvalues of `ηH` and the paraunitary matrix of eigenmodes
+  (see [`paraunitaryeigen`](@ref)).
+
+The particle statistics is that of `hamiltonian`. A bosonic Hamiltonian is
+solved without a condensate: its Hartree-Fock-Bogoliubov Hamiltonian must be
+positive definite at every momentum of the grid, otherwise an `ArgumentError`
+is thrown.
 """
 mutable struct HFBSolver{O}
     # Originals
@@ -55,7 +72,7 @@ end
 
 
 """
-    HFBSolver(fullhamiltonian, size, temperature; eigensolver=eigh)
+    HFBSolver(fullhamiltonian, size, temperature; eigensolver=nothing)
 
 Construct an `HFBSolver` for `fullhamiltonian`.
 
@@ -66,13 +83,17 @@ Construct an `HFBSolver` for `fullhamiltonian`.
 * `temperature ::Real`: non-negative temperature
 
 # Optional Arguments
-* `eigensolver ::Function=eigh`: function which takes a Hermitian matrix and
-  returns `(eigenvalues, eigenvectors)`
+* `eigensolver ::Union{Function, Nothing}=nothing`: function which takes a
+  Hermitian matrix and returns `(eigenvalues, eigenvectors)`. With `nothing`,
+  Hermitian diagonalization is used for a fermionic Hamiltonian, and
+  paraunitary diagonalization (Colpa's method) for a bosonic one. The latter
+  throws an `ArgumentError` if the matrix is not positive definite, since a
+  condensate is not supported.
 """
 function HFBSolver(fullhamiltonian::FullHamiltonian{O},
                    size ::AbstractVector{<:Integer},
                    temperature ::Real;
-                   eigensolver::Function=eigh) ::HFBSolver{O} where {O}
+                   eigensolver::Union{Function, Nothing}=nothing) ::HFBSolver{O} where {O}
     dim = dimension(fullhamiltonian.unitcell)
     if length(size) != dim
         throw(ArgumentError("dimension and size do not match: size=$(size)"))
@@ -85,10 +106,24 @@ function HFBSolver(fullhamiltonian::FullHamiltonian{O},
     hfbhamiltonian = HFB.HFBHamiltonian(fullhamiltonian)
     hfbcomputer = HFB.HFBComputer(hfbhamiltonian, temperature)
     greencollector = HFB.make_greencollector(hfbcomputer)
+    if eigensolver === nothing
+        eigensolver = _defaulteigensolver(fullhamiltonian.statistics)
+    end
     return HFBSolver{O}(fullhamiltonian, size, temperature,
                         momentumgrid,
                         hfbhamiltonian, hfbcomputer, greencollector,
                         eigensolver)
+end
+
+
+# Diagonalize the Hamiltonian at `momentum`. The default bosonic eigensolver is
+# told the momentum, so that it can report where the Hamiltonian is not positive definite.
+function _eigensolve(solver ::HFBSolver, hk ::AbstractMatrix, momentum ::AbstractVector)
+    if solver.eigensolver === paraeigh
+        return paraeigh(hk; momentum=momentum)
+    else
+        return solver.eigensolver(hk)
+    end
 end
 
 
@@ -106,7 +141,7 @@ function next_hfbamplitude!(next_hfbamplitude ::HFBAmplitude,
     ham = make_hamiltonian(solver.hfbcomputer, hfbfield)
     for momentum in solver.momentumgrid
         hk = ham(momentum)
-        (eivals, eivecs) = solver.eigensolver(hk)
+        (eivals, eivecs) = _eigensolve(solver, hk, momentum)
         solver.greencollector(momentum, eivals, eivecs, next_hfbamplitude)
     end
     next_hfbamplitude.ρ /= length(solver.momentumgrid)
@@ -127,7 +162,7 @@ function next_hfbamplitude(solver ::HFBSolver,
     ham = make_hamiltonian(solver.hfbcomputer, hfbfield)
     for momentum in solver.momentumgrid
         hk = ham(momentum)
-        (eivals, eivecs) = solver.eigensolver(hk)
+        (eivals, eivecs) = _eigensolve(solver, hk, momentum)
         solver.greencollector(momentum, eivals, eivecs, next_hfbamplitude)
     end
     next_hfbamplitude.ρ /= length(solver.momentumgrid)
@@ -161,7 +196,7 @@ function next_hfbfield(solver ::HFBSolver, hfbfield ::HFBField) ::HFBField
     ham = make_hamiltonian(solver.hfbcomputer, hfbfield)
     for momentum in solver.momentumgrid
         hk = ham(momentum)
-        (eivals, eivecs) = solver.eigensolver(hk)
+        (eivals, eivecs) = _eigensolve(solver, hk, momentum)
         solver.greencollector(momentum, eivals, eivecs, nsf)
     end
     nsf.ρ /= length(solver.momentumgrid)
@@ -189,7 +224,7 @@ function _collect_threaded(solver ::HFBSolver, ham)
             for idx_momentum in chunk
                 momentum = solver.momentumgrid[idx_momentum]
                 hk = ham(momentum)
-                (eivals, eivecs) = solver.eigensolver(hk)
+                (eivals, eivecs) = _eigensolve(solver, hk, momentum)
                 solver.greencollector(momentum, eivals, eivecs, local_nsf)
             end
             local_nsf

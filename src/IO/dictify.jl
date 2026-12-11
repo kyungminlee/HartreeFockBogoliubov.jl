@@ -5,6 +5,7 @@ using DataStructures
 using ..Lattice
 import ..Spec
 import ..HFB
+import ..statisticsname, ..parsestatistics
 
 export dictify, objectify
 
@@ -108,6 +109,7 @@ function dictify(hamspec::Spec.FullHamiltonian{O}) where {O}
         "interactions_diagonal" => dictify(hamspec.interactions_diagonal),
         "interactions_offdiagonal" => dictify(hamspec.interactions_offdiagonal),
         "pairings" => dictify(hamspec.pairings),
+        "statistics" => statisticsname(hamspec.statistics),
         )
 end
 
@@ -140,6 +142,7 @@ function dictify(ham::HFB.HFBHamiltonian{O}) where {O}
         "particle_hole_interactions" => dictify(ham.particle_hole_interactions),
         "particle_particle_interactions" => dictify(ham.particle_particle_interactions),
         "pairings" => dictify(ham.pairings),
+        "statistics" => statisticsname(ham.statistics),
         )
 end
 
@@ -155,6 +158,7 @@ function dictify(computer::HFB.HFBComputer{O}) where {O}
         "Gamma_registry" => dictify(computer.Γ_registry),
         "Delta_registry" => dictify(computer.Δ_registry),
         "pairings" => dictify(computer.pairings),
+        "statistics" => statisticsname(computer.statistics),
     )
 end
 
@@ -216,6 +220,9 @@ _floats(x) = Vector{Float64}(objectify(x))
 _complexes(x) = Vector{ComplexF64}(objectify(x))
 _site(x) = convert(Tuple{Int, Int, Vector{Int}}, objectify(x))
 
+# Data written before the particle statistics was stored is fermionic
+_statistics(d) = parsestatistics(get(d, "statistics", "Fermionic"))
+
 function _latticevectors(x)
     lv = objectify(x)
     lv isa AbstractMatrix && return Matrix{Float64}(lv)
@@ -230,7 +237,8 @@ function _fullhamiltonian(d)
         Spec.HoppingOffdiagonal[objectify(get(d, "hoppings_offdiagonal", []))...],
         Spec.InteractionDiagonal[objectify(get(d, "interactions_diagonal", []))...],
         Spec.InteractionOffdiagonal[objectify(get(d, "interactions_offdiagonal", []))...],
-        Spec.Pairing[objectify(get(d, "pairings", []))...])
+        Spec.Pairing[objectify(get(d, "pairings", []))...],
+        _statistics(d))
 end
 
 const DICTHANDLER = Dict(
@@ -286,7 +294,8 @@ const DICTHANDLER = Dict(
                                   hoppings_offdiagonal,
                                   particle_hole_interactions,
                                   particle_particle_interactions,
-                                  Spec.Pairing[objectify(get(d, "pairings", []))...])
+                                  Spec.Pairing[objectify(get(d, "pairings", []))...];
+                                  statistics=_statistics(d))
     end,
 
     "HFBComputer" => d -> begin
@@ -295,7 +304,8 @@ const DICTHANDLER = Dict(
         hoppings_offdiagonal = Spec.HoppingOffdiagonal[objectify(d["hoppings_offdiagonal"])...]
         temperature = d["temperature"]
         pairings = Spec.Pairing[objectify(get(d, "pairings", []))...]
-        comp = HFB.HFBComputer(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature; pairings=pairings)
+        comp = HFB.HFBComputer(unitcell, hoppings_diagonal, hoppings_offdiagonal, temperature;
+                               pairings=pairings, statistics=_statistics(d))
         comp.ρ_registry = HFB.CollectRow[objectify(d["rho_registry"])...]
         comp.t_registry = HFB.CollectRow[objectify(d["t_registry"])...]
         comp.Γ_registry = HFB.DeployRow[objectify(d["Gamma_registry"])...]

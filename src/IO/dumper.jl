@@ -91,7 +91,7 @@ end
 Write a YAML-like text dump to `io`.
 
 With a `UnitCell`, write its dimension, lattice vectors, orbital type, and
-orbitals. With an `HFBSolver`, write the registries of ρ, t, Γ, and Δ of its
+orbitals. With an `HFBSolver`, write its particle statistics, the registries of ρ, t, Γ, and Δ of its
 `HFBComputer`, and its momentum grid. With a `FullHamiltonian`, an `HFBSolver`,
 and two `HFBAmplitude`s, write the unit cell, the solver, and then the ρ and t
 of both amplitudes.
@@ -132,6 +132,7 @@ function dumpall(io::IO, solver::HFB.HFBSolver{T}) where T
         foreach(z -> mydump(io, z), x)
         println(io)
     end
+    FMT(    "Statistics: ", statisticsname(solver.hfbcomputer.statistics))
     FMT(    "Registry:")
     FMT(    "  rho:")
     for (idx, (diag, i, j, r)) in enumerate(solver.hfbcomputer.ρ_registry)

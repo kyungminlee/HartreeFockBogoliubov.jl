@@ -95,3 +95,5 @@ end
 ```
 
 `addhopping!` and `addinteraction!`.
+
+The particles are fermions by default. `FullHamiltonian(unitcell; statistics=Bosonic())` makes a Hamiltonian of bosons; see the section on bosons of the HFB guide.

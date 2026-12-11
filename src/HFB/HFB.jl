@@ -3,6 +3,8 @@ module HFB
 using ..Lattice
 using ..Spec
 using ..Generator
+import ..ParticleStatistics, ..Fermionic, ..Bosonic
+import ..nambuoccupation, ..nambuparaunitaryeigen
 
 # one generic function for both the specification and the mean-field Hamiltonian
 import ..Spec: addinteraction!

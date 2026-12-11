@@ -5,6 +5,7 @@
 module Spec
 
 using ..Lattice
+import ..ParticleStatistics, ..Fermionic, ..Bosonic
 
 export HoppingDiagonal,
        HoppingOffdiagonal,

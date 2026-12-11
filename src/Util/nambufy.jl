@@ -92,9 +92,16 @@ Gennes matrix of `make_hamiltonian(computer, hfbfield)`.
 The orbitals are ordered as in [`nambufy`](@ref): particle `2i-1`, hole `2i`.
 The hoppings, the mean fields `Γ` and `Δ`, and the fixed pairing terms of the
 computer are all included.
+
+Only a fermionic `computer` is supported: the bosonic Bogoliubov-de Gennes
+matrix is not diagonalized as a hopping Hamiltonian, and an `ArgumentError`
+is thrown.
 """
 function freeze(computer ::HFBComputer{O},
                 hfbfield ::HFBField) where {O}
+    if isa(computer.statistics, HFB.Bosonic)
+        throw(ArgumentError("freeze is not supported for a bosonic Hamiltonian"))
+    end
     norb = numorbitals(computer.unitcell)
     unitcell = computer.unitcell
     nambuunitcell = nambufy(unitcell)

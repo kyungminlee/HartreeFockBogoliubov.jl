@@ -8,6 +8,9 @@
   * `interactions_diagonal ::Vector{InteractionDiagonal}`
   * `interactions_offdiagonal ::Vector{InteractionOffdiagonal}`
   * `pairings ::Vector{Pairing}`: fixed anomalous terms `Δ c†c† + h.c.`
+  * `statistics ::ParticleStatistics`: `Fermionic()` (the default of every
+    constructor) or `Bosonic()`. It decides how the Hamiltonian is decomposed
+    and solved; the terms themselves do not carry it.
 """
 mutable struct FullHamiltonian{O}
     unitcell ::UnitCell{O}
@@ -16,6 +19,23 @@ mutable struct FullHamiltonian{O}
     interactions_diagonal ::Vector{InteractionDiagonal}
     interactions_offdiagonal ::Vector{InteractionOffdiagonal}
     pairings ::Vector{Pairing}
+    statistics ::ParticleStatistics
+end
+
+
+function FullHamiltonian{O}(unitcell ::UnitCell{O},
+                            hoppings_diagonal ::AbstractVector,
+                            hoppings_offdiagonal ::AbstractVector,
+                            interactions_diagonal ::AbstractVector,
+                            interactions_offdiagonal ::AbstractVector,
+                            pairings ::AbstractVector) where {O}
+    return FullHamiltonian{O}(unitcell,
+                              hoppings_diagonal,
+                              hoppings_offdiagonal,
+                              interactions_diagonal,
+                              interactions_offdiagonal,
+                              pairings,
+                              Fermionic())
 end
 
 
@@ -40,14 +60,17 @@ end
 
   # Arguments
   * `unitcell ::UnitCell`
+  * `statistics ::ParticleStatistics` : Optional keyword. Defaults to `Fermionic()`
 """
-function FullHamiltonian(unitcell::UnitCell{O}) where {O}
+function FullHamiltonian(unitcell::UnitCell{O};
+                         statistics::ParticleStatistics=Fermionic()) where {O}
     return FullHamiltonian{O}(unitcell,
                               HoppingDiagonal[],
                               HoppingOffdiagonal[],
                               InteractionDiagonal[],
                               InteractionOffdiagonal[],
-                              Pairing[])
+                              Pairing[],
+                              statistics)
 end
 
 """
@@ -180,10 +203,11 @@ lattice translation are merged into one (their amplitudes added), and terms
 whose total amplitude does not exceed `tol` in magnitude are dropped.
 Every term is moved so that its first orbital is in the unit cell at the
 origin. The Hamiltonian is unchanged as an operator, since every term stands
-for the sum of its lattice translates.
+for the sum of its lattice translates. The particle statistics is kept.
 """
 function simplify(hamiltonian::FullHamiltonian{O}; tol::Real=eps(Float64)) where {O}
     origin = zeros(Int, dimension(hamiltonian.unitcell))
+    statistics = hamiltonian.statistics
     # The constructors order the orbitals of a term in a translation-invariant
     # way, so the relative unit-cell coordinates identify a term.
     hoppings_diagonal = _merge_terms(
@@ -196,20 +220,21 @@ function simplify(hamiltonian::FullHamiltonian{O}; tol::Real=eps(Float64)) where
         hamiltonian.hoppings_offdiagonal, tol)
     interactions_diagonal = _merge_terms(
         t -> (t.i, t.j, t.Rj - t.Ri),
-        (v, k) -> InteractionDiagonal(v, k[1], k[2], origin, k[3]),
+        (v, k) -> InteractionDiagonal(v, k[1], k[2], origin, k[3]; statistics=statistics),
         hamiltonian.interactions_diagonal, tol)
     interactions_offdiagonal = _merge_terms(
         t -> (t.i, t.j, t.k, t.l, t.Rj - t.Ri, t.Rk - t.Ri, t.Rl - t.Ri),
-        (v, k) -> InteractionOffdiagonal(v, k[1], k[2], k[3], k[4], origin, k[5], k[6], k[7]),
+        (v, k) -> InteractionOffdiagonal(v, k[1], k[2], k[3], k[4], origin, k[5], k[6], k[7]; statistics=statistics),
         hamiltonian.interactions_offdiagonal, tol)
     pairings = _merge_terms(
         t -> (t.i, t.j, t.Rj - t.Ri),
-        (v, k) -> Pairing(v, k[1], k[2], origin, k[3]),
+        (v, k) -> Pairing(v, k[1], k[2], origin, k[3]; statistics=statistics),
         hamiltonian.pairings, tol)
     return FullHamiltonian{O}(hamiltonian.unitcell,
                               hoppings_diagonal,
                               hoppings_offdiagonal,
                               interactions_diagonal,
                               interactions_offdiagonal,
-                              pairings)
+                              pairings,
+                              statistics)
 end

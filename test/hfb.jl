@@ -321,6 +321,20 @@ end
         @test amp2.ρ == amp.ρ
         @test amp2.t == amp.t
 
+        # hint with the two orbitals exchanged: ρ is Hermitian, t antisymmetric
+        hintx = make_hint(solver, amp)
+        empty!(hintx.ρ)
+        empty!(hintx.t)
+        for ((iname, jname, R), v) in hint.ρ
+            hintx.ρ[(jname, iname, -R)] = conj(v)
+        end
+        for ((iname, jname, R), v) in hint.t
+            hintx.t[(jname, iname, -R)] = -v
+        end
+        ampx = make_hfbamplitude(solver, hintx)
+        @test ampx.ρ == amp.ρ
+        @test ampx.t == amp.t
+
         # entries missing in the hint are zero
         key = first(keys(hint.t))
         delete!(hint.t, key)

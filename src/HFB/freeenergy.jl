@@ -1,6 +1,31 @@
 export hfbgrandpotential
 export hfbfreeenergy
 
+# Eigenmodes of the Hartree-Fock-Bogoliubov Hamiltonian at momentum `k`
+_modes(::Fermionic, H ::AbstractMatrix, k) = (eigen(Hermitian(H))...,)
+_modes(::Bosonic, H ::AbstractMatrix, k) = nambuparaunitaryeigen(H; momentum=k)
+
+# Entropy of the eigenmodes with eigenvalues `e` and occupations `f`.
+# Both the positive and the negative modes are included, so that every
+# quasiparticle is counted once in the sum over a momentum grid.
+function _entropy(::Fermionic, e ::AbstractVector, f ::AbstractVector)
+    # f log f + (1-f) log(1-f), the second term coming from the opposite mode
+    fp = [max(x, sqrt(eps(Float64))) for x in f]
+    return -sum( fp .* log.(fp) )
+end
+
+function _entropy(::Bosonic, e ::AbstractVector, f ::AbstractVector)
+    # (1+n) log(1+n) - n log n, with f = n for e > 0 and f = 1+n for e < 0
+    S = zero(Float64)
+    for (ei, fi) in zip(e, f)
+        if fi > 0
+            S -= sign(ei) * fi * log(fi)
+        end
+    end
+    return S
+end
+
+
 raw"""
     hfbfreeenergy_naive(solver, hfbfield)
 
@@ -12,13 +37,15 @@ E = \mathrm{Tr}\left[ (T + \frac{1}{2} \Gamma) \rho + \frac{1}{2} \Delta t^{\dag
 ```math
 S = - \sum_{i} f_i \log f_i
 ```
-Here i runs through all nambu indices.
+Here i runs through all nambu indices. For bosons, the summand of `S` is
+multiplied by the sign of the eigenvalue of the mode `i`.
 
 **Should not be used**, since (Γ, Δ) and (ρ, t) are not self-consistent.
 """
 function hfbfreeenergy_naive(solver::HFBSolver{O},
                              tf::HFBField) where {O}
     fermi = solver.hfbcomputer.fermi
+    statistics = solver.hfbcomputer.statistics
     norb = numorbitals(solver.hfbcomputer.unitcell)
 
     computeH = make_hamiltonian(solver.hfbcomputer, tf)
@@ -39,7 +66,7 @@ function hfbfreeenergy_naive(solver::HFBSolver{O},
         Δ = computeΔ(k)
         P = computeP(k)
 
-        (eigenvalues, eigenvectors) = (eigen(Hermitian(H))...,)
+        (eigenvalues, eigenvectors) = _modes(statistics, H, k)
         f = [fermi(e) for e in eigenvalues]
         ψ = reshape(eigenvectors, (2, norb, 2*norb))
         u = ψ[1, :, :]
@@ -55,8 +82,7 @@ function hfbfreeenergy_naive(solver::HFBSolver{O},
             E_P += real( P[i,j] * conj(tmat[i,j]) )
         end
         # f already contains both positive and negative energy states
-        fp = [max(x, sqrt(eps(Float64))) for x in f]
-        S -= sum( fp .* log.(fp) )
+        S += _entropy(statistics, eigenvalues, f)
     end
     # the fixed pairing terms are part of the Hamiltonian: no factor 1/2
     E = E_T + E_P + 0.5 * E_Γ + 0.5 * E_Δ
@@ -82,6 +108,13 @@ mean fields, which are merged into a copy of `hfbfield` by
 Returns `(E, S, Ω)`: the total energy and entropy summed over the momentum
 grid, and the grand potential `(E - T S)` per unit cell.
 
+For a bosonic Hamiltonian the energy is given by the same expression
+(`Γ` and `Δ` carrying the bosonic signs), and the entropy is
+`Σ [(1+n) log(1+n) - n log n]` over the quasiparticle modes, with `n` their
+Bose-Einstein occupations. For a quadratic Hamiltonian with quasiparticle
+energies `E` this makes the grand potential the sum of `T log(1 - exp(-E/T))`
+and the zero-point energy. No condensate is included.
+
 # Arguments
 * `solver ::HFBSolver`
 * `hfbfield ::HFBField`: fields which define the state
@@ -106,6 +139,7 @@ function hfbfreeenergy(solver::HFBSolver,
                        tf::HFBField,
                        ntf::HFBField)
     fermi = solver.hfbcomputer.fermi
+    statistics = solver.hfbcomputer.statistics
     norb = numorbitals(solver.hamiltonian.unitcell)
 
     # compute H with old solution, Γ and Δ with new solution
@@ -127,7 +161,7 @@ function hfbfreeenergy(solver::HFBSolver,
         Δ = computeΔ(k)
         P = computeP(k)
 
-        (eigenvalues, eigenvectors) = (eigen(Hermitian(H))...,)
+        (eigenvalues, eigenvectors) = _modes(statistics, H, k)
         f = [fermi(e) for e in eigenvalues]
         ψ = reshape(eigenvectors, (2, norb, 2*norb))
         u = ψ[1, :, :]
@@ -144,8 +178,7 @@ function hfbfreeenergy(solver::HFBSolver,
             E_P += real( P[i,j] * conj(tmat[i,j]) )
         end
         # f already contains both positive and negative energy states
-        fp = [max(x, sqrt(eps(Float64))) for x in f]
-        S -= sum( fp .* log.(fp) )
+        S += _entropy(statistics, eigenvalues, f)
     end
     # the fixed pairing terms are part of the Hamiltonian: no factor 1/2
     E = E_T + E_P + 0.5 * E_Γ + 0.5 * E_Δ

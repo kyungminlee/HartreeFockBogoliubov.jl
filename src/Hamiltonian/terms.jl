@@ -1,3 +1,10 @@
+# Message of the error thrown when a two-body or pairing term has the same
+# orbital twice.
+_sameorbitalmessage(prefix ::AbstractString, ::Fermionic) = prefix * "not allowed by fermion statistics"
+_sameorbitalmessage(prefix ::AbstractString, ::Bosonic) =
+    prefix * "on the same orbital: not supported for bosons"
+
+
 """
     HoppingDiagonal{R<:Real}
 
@@ -95,6 +102,11 @@ Represents
     U c_{i}^{*} c_{j}^{*} c_{j} c_{i}
 ```
 
+The two orbitals `(i, Ri)` and `(j, Rj)` must be different, both for fermions
+and for bosons (an interaction of a bosonic orbital with itself is not
+supported). The keyword argument `statistics` of the constructor only selects
+the error message.
+
   # Members
   * `amplitude ::R`
   * `i, j ::Int`
@@ -110,11 +122,12 @@ struct InteractionDiagonal{R<:Real}
                                     i::Integer,
                                     j::Integer,
                                     Ri::AbstractVector{<:Integer},
-                                    Rj::AbstractVector{<:Integer}) where {R<:Real}
+                                    Rj::AbstractVector{<:Integer};
+                                    statistics::ParticleStatistics=Fermionic()) where {R<:Real}
         if length(Ri) != length(Rj)
             throw(ArgumentError("Ri and Rj must be of same length"))
         elseif (i, Ri) == (j, Rj)
-            throw(ArgumentError("not allowed by fermion statistics"))
+            throw(ArgumentError(_sameorbitalmessage("", statistics)))
         end
         if (i, Ri) > (j, Rj)
             (i,j) = (j,i)
@@ -129,8 +142,9 @@ function InteractionDiagonal(v::R,
                              i::Integer,
                              j::Integer,
                              Ri::AbstractVector{<:Integer},
-                             Rj::AbstractVector{<:Integer}) where {R<:Real}
-    return InteractionDiagonal{R}(v, i, j, Ri, Rj)
+                             Rj::AbstractVector{<:Integer};
+                             statistics::ParticleStatistics=Fermionic()) where {R<:Real}
+    return InteractionDiagonal{R}(v, i, j, Ri, Rj; statistics=statistics)
 end
 
 
@@ -148,6 +162,10 @@ Represents
 Only keep the first term (and require i < j, k < l, i <= k)
 
 Ordering of orbitals by `(i, Ri)`
+
+When the constructor exchanges `i` and `j`, or `k` and `l`, to bring them into
+this order, it flips the sign of the amplitude if the keyword argument
+`statistics` is `Fermionic()` (the default), and keeps it if `Bosonic()`.
 
   # Members
   * `amplitude ::C`
@@ -172,25 +190,27 @@ struct InteractionOffdiagonal{C<:Number}
                                        Ri::AbstractVector{<:Integer},
                                        Rj::AbstractVector{<:Integer},
                                        Rk::AbstractVector{<:Integer},
-                                       Rl::AbstractVector{<:Integer}) where {C<:Number}
+                                       Rl::AbstractVector{<:Integer};
+                                       statistics::ParticleStatistics=Fermionic()) where {C<:Number}
         if !(length(Ri) == length(Rj) == length(Rk) == length(Rl))
             throw(ArgumentError("R's must be of same length"))
         end
+        exchangesign = isa(statistics, Bosonic) ? 1 : -1
 
         if (i, Ri) == (j, Rj)
-            throw(ArgumentError("i, j not allowed by fermion statistics"))
+            throw(ArgumentError(_sameorbitalmessage("i, j ", statistics)))
         elseif (i, Ri) > (j, Rj)
             (i, j) = (j, i)
             (Ri, Rj) = (Rj, Ri)
-            v = -v
+            v = exchangesign * v
         end
 
         if (k, Rk) == (l, Rl)
-            throw(ArgumentError("k, l not allowed by fermion statistics"))
+            throw(ArgumentError(_sameorbitalmessage("k, l ", statistics)))
         elseif (k, Rk) > (l, Rl)
             (k, l) = (l, k)
             (Rk, Rl) = (Rl, Rk)
-            v = -v
+            v = exchangesign * v
         end
 
         if (i, Ri, j, Rj) == (k, Rk, l, Rl)
@@ -213,8 +233,9 @@ function InteractionOffdiagonal(v::C,
                                 Ri::AbstractVector{<:Integer},
                                 Rj::AbstractVector{<:Integer},
                                 Rk::AbstractVector{<:Integer},
-                                Rl::AbstractVector{<:Integer}) where {C<:Number}
-    return InteractionOffdiagonal{C}(v, i, j, k, l, Ri, Rj, Rk, Rl)
+                                Rl::AbstractVector{<:Integer};
+                                statistics::ParticleStatistics=Fermionic()) where {C<:Number}
+    return InteractionOffdiagonal{C}(v, i, j, k, l, Ri, Rj, Rk, Rl; statistics=statistics)
 end
 
 
@@ -229,7 +250,8 @@ externally fixed pair potential. Represents
 
 `Δ`, `i`, `j` and the unitcell-coordinates `Ri` and `Rj` are stored.
 Require that `(i, Ri) < (j, Rj)`; the constructor exchanges the two orbitals
-and flips the sign of the amplitude otherwise.
+otherwise, and flips the sign of the amplitude if the keyword argument
+`statistics` is `Fermionic()` (the default), or keeps it if `Bosonic()`.
 
 Unlike the pairing field generated by an interaction, this term is not
 determined self-consistently: it enters the Bogoliubov-de Gennes Hamiltonian
@@ -250,16 +272,19 @@ struct Pairing{C<:Number}
                         i::Integer,
                         j::Integer,
                         Ri::AbstractVector{<:Integer},
-                        Rj::AbstractVector{<:Integer}) where {C<:Number}
+                        Rj::AbstractVector{<:Integer};
+                        statistics::ParticleStatistics=Fermionic()) where {C<:Number}
         if length(Ri) != length(Rj)
             throw(ArgumentError("Ri and Rj must be of same length"))
         elseif (i, Ri) == (j, Rj)
-            throw(ArgumentError("not allowed by fermion statistics"))
+            throw(ArgumentError(_sameorbitalmessage("", statistics)))
         end
         if (i, Ri) > (j, Rj)
             (i,j) = (j,i)
             (Ri, Rj) = (Rj, Ri)
-            v = -v
+            if !isa(statistics, Bosonic)
+                v = -v
+            end
         end
         return new{C}(v, i, j, Ri, Rj)
     end
@@ -270,8 +295,9 @@ function Pairing(v::C,
                  i::Integer,
                  j::Integer,
                  Ri::AbstractVector{<:Integer},
-                 Rj::AbstractVector{<:Integer}) where {C<:Number}
-    return Pairing{C}(v, i, j, Ri, Rj)
+                 Rj::AbstractVector{<:Integer};
+                 statistics::ParticleStatistics=Fermionic()) where {C<:Number}
+    return Pairing{C}(v, i, j, Ri, Rj; statistics=statistics)
 end
 
 
@@ -349,17 +375,20 @@ Make a pairing element `Δ c†(i, ri) c†(j, rj) + h.c.` with cartesian coordi
   * `ri ::CarteCoord`
   * `rj ::CarteCoord`
   * `tol ::Real` : Optional. Defaults to `sqrt(eps(Float64))`
+  * `statistics ::ParticleStatistics` : Optional. Defaults to `Fermionic()`.
+    Passed to the constructor of `Pairing`.
 """
 function pairingbycarte(uc ::UnitCell{O},
                         amplitude ::C,
                         i ::O, j ::O,
                         ri ::CarteCoord, rj ::CarteCoord;
-                        tol::Real=sqrt(eps(Float64))) where {O, C<:Number}
+                        tol::Real=sqrt(eps(Float64)),
+                        statistics::ParticleStatistics=Fermionic()) where {O, C<:Number}
     idx = getorbitalindex(uc, i)
     jdx = getorbitalindex(uc, j)
     Ri = whichunitcell(uc, i, ri; tol=tol)
     Rj = whichunitcell(uc, j, rj; tol=tol)
-    return Pairing{C}(amplitude, idx, jdx, Ri, Rj)
+    return Pairing{C}(amplitude, idx, jdx, Ri, Rj; statistics=statistics)
 end
 
 
@@ -376,17 +405,20 @@ Make an interaction element with cartesian coordinates.
     * `ri ::CarteCoord`
     * `rj ::CarteCoord`
     * `tol ::Real` : Optional. Defaults to `sqrt(eps(Float64))`
+    * `statistics ::ParticleStatistics` : Optional. Defaults to `Fermionic()`.
+      Passed to the constructor of `InteractionDiagonal`.
 """
 function interactionbycarte(uc ::UnitCell{O},
                             amplitude ::R,
                             i ::O, j ::O,
                             ri ::CarteCoord, rj ::CarteCoord;
-                            tol::Real=sqrt(eps(Float64))) where {O, R<:Real}
+                            tol::Real=sqrt(eps(Float64)),
+                            statistics::ParticleStatistics=Fermionic()) where {O, R<:Real}
     idx = getorbitalindex(uc, i)
     jdx = getorbitalindex(uc, j)
     Ri = whichunitcell(uc, i, ri; tol=tol)
     Rj = whichunitcell(uc, j, rj; tol=tol)
-    return InteractionDiagonal{R}(amplitude, idx, jdx, Ri, Rj)
+    return InteractionDiagonal{R}(amplitude, idx, jdx, Ri, Rj; statistics=statistics)
 end
 
 
@@ -407,6 +439,8 @@ Make an interaction element with cartesian coordinates.
     * `rk ::CarteCoord`
     * `rl ::CarteCoord`
     * `tol ::Real` : Optional. Defaults to `sqrt(eps(Float64))`
+    * `statistics ::ParticleStatistics` : Optional. Defaults to `Fermionic()`.
+      Passed to the constructor of `InteractionOffdiagonal`.
 """
 function interactionbycarte(uc ::UnitCell{O},
                             amplitude ::C,
@@ -414,7 +448,8 @@ function interactionbycarte(uc ::UnitCell{O},
                             k ::O, l ::O,
                             ri ::CarteCoord, rj ::CarteCoord,
                             rk ::CarteCoord, rl ::CarteCoord;
-                            tol::Real=sqrt(eps(Float64))) where {O, C<:Number}
+                            tol::Real=sqrt(eps(Float64)),
+                            statistics::ParticleStatistics=Fermionic()) where {O, C<:Number}
     idx = getorbitalindex(uc, i)
     jdx = getorbitalindex(uc, j)
     kdx = getorbitalindex(uc, k)
@@ -423,7 +458,7 @@ function interactionbycarte(uc ::UnitCell{O},
     Rj = whichunitcell(uc, j, rj; tol=tol)
     Rk = whichunitcell(uc, k, rk; tol=tol)
     Rl = whichunitcell(uc, l, rl; tol=tol)
-    return InteractionOffdiagonal{C}(amplitude, idx, jdx, kdx, ldx, Ri, Rj, Rk, Rl)
+    return InteractionOffdiagonal{C}(amplitude, idx, jdx, kdx, ldx, Ri, Rj, Rk, Rl; statistics=statistics)
 end
 
 
