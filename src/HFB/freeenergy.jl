@@ -113,7 +113,8 @@ For a bosonic Hamiltonian the energy is given by the same expression
 `Σ [(1+n) log(1+n) - n log n]` over the quasiparticle modes, with `n` their
 Bose-Einstein occupations. For a quadratic Hamiltonian with quasiparticle
 energies `E` this makes the grand potential the sum of `T log(1 - exp(-E/T))`
-and the zero-point energy. No condensate is included.
+and the zero-point energy. No condensate is included; see
+`hfbgrandpotential(solver, hfbfield, condensate)` for a state with one.
 
 # Arguments
 * `solver ::HFBSolver`

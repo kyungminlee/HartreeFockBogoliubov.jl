@@ -49,10 +49,10 @@ on a uniform momentum grid, at a given temperature.
   the eigenvalues of `ηH` and the paraunitary matrix of eigenmodes
   (see [`paraunitaryeigen`](@ref)).
 
-The particle statistics is that of `hamiltonian`. A bosonic Hamiltonian is
-solved without a condensate: its Hartree-Fock-Bogoliubov Hamiltonian must be
-positive definite at every momentum of the grid, otherwise an `ArgumentError`
-is thrown.
+The particle statistics is that of `hamiltonian`. The Hartree-Fock-Bogoliubov
+Hamiltonian of a bosonic Hamiltonian must be positive definite at every
+momentum of the grid, otherwise an `ArgumentError` is thrown. If the bosons
+condense, use the methods of [`loop`](@ref) which take a condensate.
 """
 mutable struct HFBSolver{O}
     # Originals
@@ -87,8 +87,8 @@ Construct an `HFBSolver` for `fullhamiltonian`.
   Hermitian matrix and returns `(eigenvalues, eigenvectors)`. With `nothing`,
   Hermitian diagonalization is used for a fermionic Hamiltonian, and
   paraunitary diagonalization (Colpa's method) for a bosonic one. The latter
-  throws an `ArgumentError` if the matrix is not positive definite, since a
-  condensate is not supported.
+  throws an `ArgumentError` if the matrix is not positive definite, which
+  signals a condensate (see the methods of [`loop`](@ref) with a condensate).
 """
 function HFBSolver(fullhamiltonian::FullHamiltonian{O},
                    size ::AbstractVector{<:Integer},

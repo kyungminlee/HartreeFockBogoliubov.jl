@@ -27,7 +27,8 @@ struct Fermionic <: ParticleStatistics end
 Bose statistics: the creation and annihilation operators commute.
 A Hamiltonian marked `Bosonic()` is decomposed and solved by the bosonic
 Hartree-Fock-Bogoliubov theory. A condensate (a nonzero expectation value of
-a single boson operator) is not supported.
+a single boson operator) which is the same in every unit cell is supported by
+the methods of `HFB.loop` which take a condensate.
 """
 struct Bosonic <: ParticleStatistics end
 
@@ -161,8 +162,8 @@ at a momentum equivalent to its opposite, the two halves of `E` are equal.
 
 Throws an `ArgumentError` if `H` is not positive definite. This happens, for
 example, when the chemical potential is not below the bottom of the band: the
-bosons would condense, and a condensate is not supported. If `momentum` is
-given, it is included in the error message.
+bosons would condense, and the Hamiltonian has to be solved with a condensate
+(see `HFB.loop`). If `momentum` is given, it is included in the error message.
 """
 function paraunitaryeigen(H ::AbstractMatrix{<:Number}; momentum=nothing)
     (m, m2) = size(H)
@@ -175,7 +176,8 @@ function paraunitaryeigen(H ::AbstractMatrix{<:Number}; momentum=nothing)
         place = momentum === nothing ? "" : " at momentum $(momentum)"
         throw(ArgumentError(
             "the quadratic Hamiltonian is not positive definite$(place); " *
-            "this signals a condensate, which is not supported"))
+            "this signals a condensate, or a condensate which is too small " *
+            "(see the methods of `loop` with a condensate)"))
     end
     K = chol.U    # H = K' K
     η = Diagonal(vcat(ones(n), -ones(n)))

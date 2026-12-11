@@ -199,7 +199,59 @@ The same functions are then used as for fermions, with the following differences
   ```
   where the sum is over the positive energies.
 
+### Condensate
+
+Without a condensate, the expectation value ``\langle b \rangle`` is zero, and only the normal and anomalous densities are treated. When the Hartree-Fock-Bogoliubov Hamiltonian is not positive definite at some momentum of the grid (for example when the chemical potential is not below the bottom of the band, or when the pairing is too strong), the quasiparticle energies are not real and positive, which signals a condensate. The solver then throws an `ArgumentError` naming the momentum.
+
+A condensate is a vector with one complex number for every orbital, ``\phi_{i} = \langle b_{i} \rangle``, the same in every unit cell. Writing ``b_{i} = \phi_{i} + \tilde{b}_{i}``, the amplitudes of the state are
+```math
+\rho_{ij} = \tilde{\rho}_{ij} + \phi_{i} \phi_{j}^{*},
+\qquad
+t_{ij} = \tilde{t}_{ij} + \phi_{i} \phi_{j},
+```
+where ``\tilde{\rho}`` and ``\tilde{t}`` are those of the fluctuations ``\tilde{b}``. The quasiparticles are those of the Hartree-Fock-Bogoliubov Hamiltonian built from the mean field of ``\rho`` and ``t``, and the condensate minimizes the energy
+```math
+e = e[\tilde{\rho}, \tilde{t}]
+  + \frac{1}{2} \psi^{\dagger} \left( H_{0} + H_{\mathrm{int}}[\tilde{\rho}, \tilde{t}] + \frac{1}{6} H_{\mathrm{int}}[\phi] \right) \psi ,
+\qquad
+\psi = (\phi_{1}, \phi_{1}^{*}, \phi_{2}, \phi_{2}^{*}, \ldots),
+```
+where ``H_{0} + H_{\mathrm{int}}[\cdot]`` is the Hamiltonian matrix at zero momentum, whose interaction part is linear in the amplitudes. The factor ``1/6`` makes the interaction of the condensate with itself counted once (as in the Gross-Pitaevskii energy functional) and not three times. The functions are
+
+| Function | |
+|:---|:---|
+| `condensateamplitude(solver, condensate)` | amplitudes ``\phi_{i} \phi_{j}^{*}`` and ``\phi_{i} \phi_{j}`` |
+| `condensateenergy(solver, hfbamplitude, condensate)` | the second term of ``e``, per unit cell |
+| `condensategradient(solver, hfbamplitude, condensate)` | ``\partial e / \partial \phi^{*}`` |
+| `solvecondensate(solver, hfbamplitude, condensate)` | condensate which minimizes ``e`` at fixed ``\tilde{\rho}``, ``\tilde{t}`` |
+| `loop(solver, hfbfield, condensate, run; ...)` | self-consistency loop |
+| `hfbgrandpotential(solver, hfbfield, condensate)` | ``(E, S, \Omega)`` including the condensate |
+
+where `hfbamplitude` is that of the fluctuations. For example, for the Bose-Hubbard model ``-t \sum (b^{\dagger}_{r} b_{r'} + \mathrm{h.c.}) - \mu \sum n_{r} + v \sum b^{\dagger}_{r} b^{\dagger}_{r} b_{r} b_{r}`` on the square lattice:
+
+```julia
+solver = HFBSolver(hamiltonian, [16, 16], 0.0)
+
+# Gross-Pitaevskii: no fluctuations. |φ|² = (μ + 4t) / 2v
+condensate = solvecondensate(solver, make_hfbamplitude(solver), [1.0 + 0.0im])
+
+# Start from a slightly larger condensate
+condensate *= 1.1
+hfbfield = make_hfbfield(solver, condensateamplitude(solver, condensate))
+(hfbamplitude, hfbfield, condensate) = loop(solver, hfbfield, condensate, 1000; tolerance=1E-10)
+
+(E, S, Ω) = hfbgrandpotential(solver, hfbfield, condensate)
+```
+
+After the loop, `hfbamplitude` holds the amplitudes of the fluctuations, and `hfbfield` the mean field of the fluctuations and the condensate together, from which `make_hamiltonian(solver, hfbfield)` gives the quasiparticle Hamiltonian. Some remarks:
+
+- **Starting point.** The Hamiltonian of the Gross-Pitaevskii condensate without fluctuations has a zero mode at zero momentum (the Bogoliubov spectrum is gapless), which cannot be diagonalized, and with a smaller condensate it is not positive definite. Hence the starting condensate above is made slightly larger. Zero is always a stationary point of the energy, so `solvecondensate` should not be started from zero.
+- **Gap.** The self-consistent Hartree-Fock-Bogoliubov spectrum has a gap at zero momentum, although the exact spectrum is gapless (the Hugenholtz-Pines theorem). This is a known property of the approximation, which is conserving and variational but not gapless.
+- **Phase.** Unless the Hamiltonian has fixed pairing terms, the overall phase of the condensate is arbitrary; it stays that of the starting point.
+- **Chemical potential.** As without a condensate, the chemical potential is a hopping term of the Hamiltonian and is kept fixed; the density is ``\tilde{\rho}_{ii} + |\phi_{i}|^{2}``.
+
 ### Limitations
 
-- **No condensate.** Only the normal and anomalous densities are treated; the expectation value ``\langle b \rangle`` is taken to be zero. When the Hartree-Fock-Bogoliubov Hamiltonian is not positive definite at some momentum of the grid (for example when the chemical potential is not below the bottom of the band, or when the pairing is too strong), the quasiparticle energies are not real and positive, which signals a condensate. The solver then throws an `ArgumentError` naming the momentum. This can also happen in the course of the self-consistency loop, if an iteration takes the mean field out of the stable region.
+- A condensate has to be the same in every unit cell. For a condensate with a nonzero momentum, enlarge the unit cell.
+- The self-consistency loop can take the mean field out of the region where the Hartree-Fock-Bogoliubov Hamiltonian is positive definite, in which case an `ArgumentError` is thrown; a smaller step (the `update` argument of `loop`) or a better starting point may help.
 - The linearized gap equation (`linearizedpairingkernel`) and `freeze` are defined for fermions only, and throw an `ArgumentError` for a bosonic Hamiltonian. The functions of `Topology` assume a fermionic Hamiltonian.

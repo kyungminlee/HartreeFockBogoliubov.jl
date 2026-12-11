@@ -17,5 +17,6 @@ include("hfbfield.jl")
 include("computer.jl")
 include("solver.jl")
 include("freeenergy.jl")
+include("condensate.jl")
 
 end
