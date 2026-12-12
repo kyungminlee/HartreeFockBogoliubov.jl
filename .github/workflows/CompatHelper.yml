@@ -10,6 +10,7 @@ jobs:
   CompatHelper:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
@@ -27,7 +28,8 @@ jobs:
                                uuid = "ca879cd0-f8f2-11e9-3f8f-f5849d47a06a",
                                url = "https://github.com/kyungminlee/KyungminLeeRegistry.jl.git"),
             ]
-            CompatHelper.main(; registries, subdirs = ["", "docs", "test"])'
+            subdirs = filter(d -> isfile(joinpath(d, "Project.toml")), ["", "docs", "test"])
+            CompatHelper.main(; registries, subdirs)'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COMPATHELPER_PRIV: ${{ secrets.DOCUMENTER_KEY }}
