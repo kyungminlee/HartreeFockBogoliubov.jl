@@ -1,5 +1,7 @@
 name: TagBot
 on:
+  schedule:
+    - cron: 30 13 * * *
   issue_comment:
     types:
       - created
@@ -8,7 +10,7 @@ on:
       lookback:
         default: "3"
 permissions:
-  actions: read
+  actions: write
   checks: read
   contents: write
   deployments: read
@@ -22,11 +24,23 @@ permissions:
   statuses: read
 jobs:
   TagBot:
-    if: github.event_name == 'workflow_dispatch' || github.actor == 'JuliaTagBot'
+    if: github.event_name != 'issue_comment' || github.actor == 'JuliaTagBot'
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - name: List the tags before
+        run: gh api --paginate "repos/$GH_REPO/tags" -q '.[].name' | sort > "$RUNNER_TEMP/before.txt"
       - uses: JuliaRegistries/TagBot@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           ssh: ${{ secrets.DOCUMENTER_KEY }}
           registry: kyungminlee/KyungminLeeRegistry.jl
+      # a tag pushed with GITHUB_TOKEN does not start CI, so start it for each new tag
+      - name: Run CI for the new tags
+        run: |
+          gh api --paginate "repos/$GH_REPO/tags" -q '.[].name' | sort > "$RUNNER_TEMP/after.txt"
+          for tag in $(comm -13 "$RUNNER_TEMP/before.txt" "$RUNNER_TEMP/after.txt"); do
+            gh workflow run CI.yml --ref "$tag"
+          done
