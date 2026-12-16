@@ -42,5 +42,5 @@ jobs:
         run: |
           gh api --paginate "repos/$GH_REPO/tags" -q '.[].name' | sort > "$RUNNER_TEMP/after.txt"
           for tag in $(comm -13 "$RUNNER_TEMP/before.txt" "$RUNNER_TEMP/after.txt"); do
-            gh workflow run CI.yml --ref "$tag"
+            gh workflow run CI.yml --ref "$tag" || echo "::warning::CI not started for $tag (its CI.yml has no workflow_dispatch trigger)"
           done
